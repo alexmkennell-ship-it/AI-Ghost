@@ -150,13 +150,13 @@
       document.getElementById("errText").textContent = msg;
     };
     window.addEventListener("error", function (e) {
-      if (!window.bobBooted) bobFail("Script error: " + (e.message || e) + (e.filename ? "\n" + e.filename + ":" + e.lineno : ""));
+      if (!window.bobBooted && !window.bobFailed) bobFail("Script error: " + (e.message || e) + (e.filename ? "\n" + e.filename + ":" + e.lineno : ""));
     });
     window.addEventListener("unhandledrejection", function (e) {
-      if (!window.bobBooted) bobFail("Startup error: " + ((e.reason && e.reason.message) || e.reason));
+      if (!window.bobBooted && !window.bobFailed) bobFail("Startup error: " + ((e.reason && e.reason.message) || e.reason));
     });
     setTimeout(function () {
-      if (!window.bobStarted) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
+      if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
   <script type="module" src="./src/main.js" onerror="bobFail('Could not load ./src/main.js')"></script>

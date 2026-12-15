@@ -39,7 +39,8 @@ const ui = {
 };
 
 // ---------- state ----------
-const stage = createStage();
+let stage;
+try { stage = createStage(); } catch (e) { window.bobFailed = true; window.bobFail(e.message); throw e; }
 const clock = new THREE.Clock();
 const clips = new Map();
 let model, mixer, head, current = null, base = RIG;
@@ -137,20 +138,29 @@ function ghostRim(mat, uniforms) {
   mat.needsUpdate = true;
 }
 
-async function loadRest() {
-  const todo = ANIMS.filter((n) => !clips.has(n));
-  let done = 0;
-  const total = todo.length;
-  const show = () => (ui.bgLoad.textContent = done < total ? `· moves ${done}/${total}` : "");
-  show();
-  const worker = async () => {
-    while (todo.length) { await loadClip(todo.shift()); done++; show(); }
-  };
-  await Promise.all([worker(), worker(), worker()]);
+// Every FBX on R2 carries the full mesh + textures (~57 MB each), so only the
+// moves he needs right away are fetched up front. The rest load the first time
+// he reaches for them, one at a time.
+const PREFETCH = ["Talking", "Breathing Idle", "Waving"];
+const loading = new Set();
+let fetchChain = Promise.resolve();
+function ensure(name) {
+  if (clips.has(name)) return true;
+  if (!loading.has(name) && ANIMS.includes(name)) {
+    loading.add(name);
+    showBg();
+    fetchChain = fetchChain.then(() => loadClip(name)).finally(() => { loading.delete(name); showBg(); });
+  }
+  return false;
 }
+function showBg() {
+  ui.bgLoad.textContent = loading.size ? `· learnin' ${loading.size} move${loading.size > 1 ? "s" : ""}` : "";
+}
+function loadRest() { PREFETCH.forEach(ensure); }
 
 // ---------- animation ----------
 function play(name, { once = false, fade = 0.45 } = {}) {
+  ensure(name);
   const clip = clips.get(name);
   if (!clip || !mixer) return Promise.resolve(false);
   const a = mixer.clipAction(clip);
@@ -173,14 +183,14 @@ function play(name, { once = false, fade = 0.45 } = {}) {
 }
 
 function setBase(name, fade = 0.6) {
-  if (!clips.has(name)) name = clips.has("Neutral Idle") ? "Neutral Idle" : RIG;
+  if (!ensure(name)) name = clips.has("Neutral Idle") ? "Neutral Idle" : RIG;
   base = name;
   return play(name, { fade });
 }
 
 /** Play a one-shot move, then settle back into whatever the base pose is now. */
 async function gesture(name, fade = 0.35) {
-  if (!clips.has(name)) return;
+  if (!ensure(name)) return; // not downloaded yet; he'll have it next time
   const a = mixer.clipAction(clips.get(name));
   await play(name, { once: true, fade });
   if (current === a) play(base, { fade: 0.6 });
@@ -268,7 +278,9 @@ async function hear(text, typed = false) {
     reply = await ask(text);
   } catch (e) {
     console.warn("Chat failed:", e);
-    reply = "Dang. Lost my line to the other side for a second there. Try me again?";
+    reply = /quota|credit|billing/i.test(e.message)
+      ? "Well, shoot. My line to the other side's plumb out o' credit. Somebody's gotta top up the OpenAI account 'fore I can jaw proper."
+      : "Dang. Lost my line to the other side for a second there. Try me again?";
   }
   clearTimeout(filler);
   await say(reply);
@@ -298,16 +310,16 @@ function idleTick() {
 
   if (quiet > 12000 && now - lastShift > 18000) {
     lastShift = now;
-    const pool = IDLE_POOL.filter((n) => clips.has(n) && n !== base);
-    if (pool.length) setBase(pool[(Math.random() * pool.length) | 0], 1.0);
+    const pick = IDLE_POOL.filter((n) => n !== base)[(Math.random() * (IDLE_POOL.length - 1)) | 0];
+    if (pick && ensure(pick)) setBase(pick, 1.0);
   }
   if (!awake) return; // no talking before sound is unlocked
 
   if (quiet > 35000 && now - lastSkit > 70000 + Math.random() * 30000) {
     lastSkit = now;
-    const options = SKITS.filter((s) => clips.has(s.anim));
-    const s = options[(Math.random() * options.length) | 0];
-    if (s) { gesture(s.anim); say(s.lines[(Math.random() * s.lines.length) | 0]); }
+    const s = SKITS[(Math.random() * SKITS.length) | 0];
+    gesture(s.anim); // plays if he's learned it, otherwise starts learning it
+    say(s.lines[(Math.random() * s.lines.length) | 0]);
   } else if (quiet > 80000 && now - lastStory > 120000) {
     lastStory = now;
     say(STORIES[(Math.random() * STORIES.length) | 0]);
@@ -394,7 +406,6 @@ function fail(err) {
 
 async function boot() {
   try {
-    if (!window.WebGLRenderingContext) throw new Error("This browser doesn't support WebGL.");
     frame();
     ui.loadMsg.textContent = "Diggin' him up…";
     await loadRig();

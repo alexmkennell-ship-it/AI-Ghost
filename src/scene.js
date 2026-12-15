@@ -8,7 +8,12 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const GHOST = new THREE.Color(0x9dffd8);
 
 export function createStage() {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  } catch {
+    throw new Error("This browser or device can't start 3D graphics (WebGL). Try Chrome or Safari, and make sure hardware acceleration is on.");
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -23,6 +28,7 @@ export function createStage() {
   scene.fog = new THREE.FogExp2(0x070b12, 0.075);
 
   const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 200);
+  camera.position.set(0, 1.6, 7);
 
   // ---------- lights ----------
   scene.add(new THREE.HemisphereLight(0x3a4a66, 0x0b0805, 0.55));

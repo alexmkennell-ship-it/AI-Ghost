@@ -60,7 +60,7 @@ export async function ask(prompt) {
       body: JSON.stringify({ prompt, history: history.slice(-8) }),
       signal: ctl.signal,
     });
-    if (!r.ok) throw new Error(`Chat ${r.status}`);
+    if (!r.ok) throw new Error(`Chat ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const ct = r.headers.get("content-type") || "";
     let reply = "";
     if (ct.includes("json")) {
