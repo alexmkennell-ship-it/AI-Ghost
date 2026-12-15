@@ -29,6 +29,7 @@ const STORIES = [
 ];
 const FILLERS = ["Hmm…", "Well now…", "Lemme chew on that…", "Hold yer horses…"];
 
+window.bobStarted = true;
 const $ = (id) => document.getElementById(id);
 const ui = {
   gate: $("gate"), bar: $("bar"), loadMsg: $("loadMsg"), loading: $("loading"), ready: $("ready"),
@@ -87,6 +88,7 @@ async function loadClip(name) {
 async function loadRig() {
   const fbx = await loader.loadAsync(url(RIG), (e) => {
     if (e.total) ui.bar.style.width = Math.round((e.loaded / e.total) * 100) + "%";
+    ui.loadMsg.textContent = `Diggin' him up… ${(e.loaded / 1048576).toFixed(1)} MB`;
   });
 
   // Mixamo exports in centimeters; scale him to ~1.8 m and stand him on the ground.
@@ -396,6 +398,7 @@ async function boot() {
     frame();
     ui.loadMsg.textContent = "Diggin' him up…";
     await loadRig();
+    window.bobBooted = true;
     setState("idle");
     ui.loading.hidden = true;
     ui.ready.hidden = false;

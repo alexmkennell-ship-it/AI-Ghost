@@ -139,6 +139,26 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script>
+    // Last-resort error screen: catches failures before/inside the app's own code.
+    window.bobFail = function (msg) {
+      var g = document.getElementById("gate");
+      g.classList.remove("gone");
+      document.getElementById("loading").hidden = true;
+      document.getElementById("ready").hidden = true;
+      document.getElementById("error").hidden = false;
+      document.getElementById("errText").textContent = msg;
+    };
+    window.addEventListener("error", function (e) {
+      if (!window.bobBooted) bobFail("Script error: " + (e.message || e) + (e.filename ? "\n" + e.filename + ":" + e.lineno : ""));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      if (!window.bobBooted) bobFail("Startup error: " + ((e.reason && e.reason.message) || e.reason));
+    });
+    setTimeout(function () {
+      if (!window.bobStarted) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
+    }, 20000);
+  </script>
+  <script type="module" src="./src/main.js" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>
