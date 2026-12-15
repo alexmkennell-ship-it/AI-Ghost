@@ -7,13 +7,31 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
-        "three/": "https://cdn.jsdelivr.net/npm/three@0.165.0/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/": "https://cdn.jsdelivr.net/npm/three@0.169.0/"
       }
     }
   </script>
+  <style>
+    body { color:#e0eddc; font:16px system-ui,sans-serif; }
+    #bobLoading { position:fixed; inset:0; z-index:9999; display:grid; place-content:center; text-align:center; background:radial-gradient(ellipse at bottom,#19332c,#070b0b 75%); transition:opacity .5s; padding:24px; }
+    h1 { font: bold clamp(2rem,6vw,4rem) Georgia; margin:12px 0; }
+    #bobProgress { background:#31483f; border-radius:10px; overflow:hidden; margin:12px 0; }
+    #bobBar { width:0; height:6px; background:#a8edb0; transition:width .2s; }
+    button { background:#b8ffce; color:#142920; padding:14px 20px; border:0; border-radius:24px; font:inherit; cursor:pointer; }
+    #voice { position:fixed; z-index:5; left:16px; bottom:max(16px,env(safe-area-inset-bottom)); }
+    #retryBob { margin:16px auto; }
+  </style>
 </head>
 <body style="margin:0; overflow:hidden; background:black;">
+  <main id="bobLoading">
+    <h1>Bob the Bone Cowboy</h1>
+    <div id="bobProgress"><div id="bobBar"></div></div>
+    <div id="bobStatus" role="status">Setting the stage…</div>
+    <button id="retryBob" hidden>Try again</button>
+    <noscript>Enable JavaScript to start the scene.</noscript>
+  </main>
+  <button id="voice" hidden>Enable mic</button>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
