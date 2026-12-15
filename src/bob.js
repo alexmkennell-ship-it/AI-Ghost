@@ -1,7 +1,7 @@
 // Bob v10.7 — Cinematic Edition (ghost shader, cinematic blends, idle stories, progress, auto-unlock)
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
-import { FBXLoader } from "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/loaders/FBXLoader.js";
-import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/controls/OrbitControls.js";
+import * as THREE from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 console.log("🎬 Bob v11.1 — Cinematic online and Debug");
 
@@ -37,25 +37,6 @@ let lastInteraction=Date.now();
 const cache={};
 const availableClips=new Set();
 let playQueuePromise=Promise.resolve();
-
-// ---------- Loading overlay ----------
-function createLoadingOverlay(){
-  const el=document.createElement("div");
-  el.id="bobLoading";
-  el.style.cssText=`
-    position:fixed;inset:0;background:#000;display:flex;flex-direction:column;
-    justify-content:center;align-items:center;color:#b8ffb8;font-family:monospace;
-    z-index:9999;transition:opacity .6s ease;`;
-  el.innerHTML=`
-    <div style="font-size:.95rem;opacity:.9;">Loading Bob...</div>
-    <div id="bobProgress" style="width:60%;height:12px;border:1px solid #b8ffb8;margin-top:14px">
-      <div id="bobBar" style="width:0%;height:100%;background:#b8ffb8;transition:width .2s"></div>
-    </div>
-    <div id="bobStatus" style="margin-top:8px;font-size:.85rem;opacity:.85">Initializing…</div>
-  `;
-  document.body.appendChild(el);
-  return el;
-}
 
 // ---------- Three ----------
 function initThree(){
@@ -158,6 +139,11 @@ function applyGhostMaterial(root){
 async function loadRig(){
   const loader=new FBXLoader();
   const fbx=await loader.loadAsync(FBX_BASE+encodeURIComponent(DEFAULT_IDLE)+".fbx");
+  const idle = fbx.animations?.[0];
+  if (idle) {
+    cache[DEFAULT_IDLE] = idle;
+    availableClips.add(DEFAULT_IDLE);
+  }
   fbx.scale.setScalar(1);
   // Removed ghost material for texture visibility
   scene.add(fbx);
@@ -428,6 +414,15 @@ async function say(text){
 }
 
 // ---------- Mic ----------
+function stopListening(){
+  const current=recognition;
+  recognition=null;
+  if(current){
+    current.onend=current.onresult=current.onerror=null;
+    current.abort();
+  }
+  document.querySelector("#voice").textContent="Enable mic";
+}
 function initSpeech(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR){ console.warn("SpeechRecognition unsupported"); return; }
@@ -437,7 +432,7 @@ function initSpeech(){
 
   recognition.onresult = e=>{
     const text = e.results[e.results.length-1][0].transcript.trim().toLowerCase();
-    console.log("🗣️ Heard:", text);
+
     lastInteraction = Date.now();
 
     if(asleep){
@@ -460,15 +455,18 @@ function initSpeech(){
   recognition.onerror = e=>{
     if(e.error==="no-speech") return;
     console.warn("🎙️ Mic error:", e.error);
-    if(e.error==="not-allowed") alert("Enable microphone permissions and reload.");
+    if(["not-allowed","service-not-allowed","audio-capture","network"].includes(e.error)){
+      stopListening();
+      document.querySelector("#voice").textContent="Mic unavailable · Retry";
+    }
   };
   recognition.onend = ()=>{
-    if(!isSpeaking && !asleep){
-      try{ recognition.start(); }catch{}
+    if(recognition && !isSpeaking && !asleep){
+      try{ recognition.start(); }catch{stopListening()}
     }
   };
 
-  try{ recognition.start(); }catch(err){ console.warn("Mic start error:", err); }
+  try{ recognition.start(); }catch(err){ stopListening(); console.warn("Mic start error:", err); }
 }
 
 // ---------- Behaviors ----------
@@ -552,8 +550,7 @@ function startSleepTimer(){
 function animate(){
   requestAnimationFrame(animate);
   const dt=clock.getDelta();
-  // tick ghost shader time
-  scene.traverse(o=>{ if(o.isMesh && o.material && o.material.userData){} });
+
   const t = performance.now()/1000;
   scene.traverse(o=>{
     if(o.isMesh && o.material && o.material.onBeforeCompile && o.userData._tickShader){
@@ -567,7 +564,7 @@ function animate(){
 
 // ---------- Boot ----------
 async function initBob(){
-  const overlay=createLoadingOverlay();
+  const overlay=document.querySelector("#bobLoading");
   const bar=overlay.querySelector("#bobBar");
   const status=overlay.querySelector("#bobStatus");
   try{
@@ -593,10 +590,16 @@ async function initBob(){
     bar.style.width="100%";
     setTimeout(()=>{ overlay.style.opacity=0; setTimeout(()=>overlay.remove(),600); },700);
 
-    // Auto-click → unlock TTS/mic
-    const fakeClick=new MouseEvent("click",{bubbles:true,cancelable:true});
-    document.body.dispatchEvent(fakeClick);
-    document.body.addEventListener("click",()=>{ if(!recognition){ initSpeech(); console.log("🎙️ Mic activated."); } },{once:true});
+    const voice=document.querySelector("#voice");
+    voice.hidden=!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    voice.onclick=()=>{
+      if (recognition) {
+        stopListening();
+      } else {
+        initSpeech();
+        if (recognition) voice.textContent="Turn mic off";
+      }
+    };
 
     startIdleShifts();
     startRandomSkits();
@@ -604,7 +607,8 @@ async function initBob(){
     startSleepTimer();
   }catch(e){
     console.error("❌ Boot failed:",e);
-    status.textContent="Error loading Bob!";
+    status.textContent=renderer ? "The model didn’t load. Check your connection and retry." : "This browser couldn’t start WebGL. Try a browser with hardware acceleration.";
+    document.querySelector("#retryBob").hidden=false;
     bar.style.background="#f55";
   }
 }
