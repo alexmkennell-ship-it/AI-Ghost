@@ -1,612 +1,409 @@
-// Bob v10.7 — Cinematic Edition (ghost shader, cinematic blends, idle stories, progress, auto-unlock)
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
-import { FBXLoader } from "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/loaders/FBXLoader.js";
-import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/controls/OrbitControls.js";
+// Bob the Bone Cowboy — v12 "Campfire" rebuild.
+import * as THREE from "three";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { createStage } from "./scene.js";
+import { unlockAudio, voiceLevel, ask, speak, createEars } from "./voice.js";
 
-console.log("🎬 Bob v11.1 — Cinematic online and Debug");
-
-const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
-const FBX_BASE   = "https://pub-30bcc0b2a7044074a19efdef19f69857.r2.dev/models/";
-const DEFAULT_IDLE = "Neutral Idle";
-const VOICE = { name:"onyx", speed:0.8, pitch:-2.0 };
-
-// ---------- Authoritative animation catalog ----------
-const BOB_ANIMATIONS = Object.freeze([
-  "Neutral Idle","Breathing Idle","Idle","Bored","Looking Around","Lying Down",
-  "Sleeping Idle","Sleeping Idle (1)","Waking","Silly Dancing","Walkingsneakily",
-  "Walking","Walkinglikezombie","Stop Walking","Waving","Shaking Head No",
-  "Shrugging","Talking","Laughing","Defeated","Sad Idle","Yelling Out"
-]);
-const POOL_IDLE = ["Neutral Idle","Breathing Idle","Idle","Bored","Looking Around","Sad Idle"];
-const POOL_EXPRESSIVE = ["Silly Dancing","Waving","Laughing","Shaking Head No","Shrugging","Yelling Out"];
-const PRELOAD_ANIMS = [...new Set([...BOB_ANIMATIONS])];
-
-const SKITS_DEF = [
-  { anim:"Silly Dancing",      lines:["Watch these bones boogie!","Dust off them boots!"] },
-  { anim:"Waving",             lines:["Howdy there!","Over here!"] },
-  { anim:"Laughing",           lines:["Heh-heh!","Ha! That tickles my funny bone!"] },
-  { anim:"Shaking Head No",    lines:["Mmm-mmm.","Not quite, partner."] },
-  { anim:"Shrugging",          lines:["Could go either way.","Reckon I’m not sure."] },
-  { anim:"Looking Around",     lines:["Where’d everybody go?","Quiet as a church mouse."] },
-  { anim:"Walkinglikezombie",  lines:["Brains—kiddin’ ya!","Stretchin’ the joints."] }
+const FBX_BASE = "https://pub-30bcc0b2a7044074a19efdef19f69857.r2.dev/models/";
+const RIG = "Neutral Idle";
+const ANIMS = [
+  "Neutral Idle", "Breathing Idle", "Idle", "Bored", "Looking Around", "Lying Down",
+  "Sleeping Idle", "Sleeping Idle (1)", "Waking", "Silly Dancing", "Walkingsneakily",
+  "Walking", "Walkinglikezombie", "Stop Walking", "Waving", "Shaking Head No",
+  "Shrugging", "Talking", "Laughing", "Defeated", "Sad Idle", "Yelling Out",
 ];
+const IDLE_POOL = ["Neutral Idle", "Breathing Idle", "Idle", "Looking Around", "Bored"];
+const SKITS = [
+  { anim: "Silly Dancing", lines: ["Watch these bones boogie!", "Dust off them boots, partner!"] },
+  { anim: "Waving", lines: ["Howdy there! Don't be shy.", "Over here, partner!"] },
+  { anim: "Laughing", lines: ["Heh-heh! Just remembered a good one.", "Ha! That tickles my funny bone."] },
+  { anim: "Looking Around", lines: ["Where'd everybody go?", "Quiet as a church mouse out here."] },
+  { anim: "Walkinglikezombie", lines: ["Brains! …Kiddin', just stretchin' the joints.", "Ooh, these knees creak somethin' fierce."] },
+  { anim: "Shrugging", lines: ["Could go either way, I reckon.", "Don't ask me, I'm just a pile o' bones."] },
+];
+const STORIES = [
+  "Reminds me o' a night out near Dusty Creek… wind talkin' through the sage like an old friend.",
+  "If bones could dream, I'd be dreamin' of wide skies and quiet trails.",
+  "Ain't much a good sunrise can't fix. 'Course, I ain't seen one in about a hundred years.",
+  "Funny thing about silence. It's plumb full o' stories if you listen close.",
+];
+const FILLERS = ["Hmm…", "Well now…", "Lemme chew on that…", "Hold yer horses…"];
 
-let scene,camera,renderer,clock,mixer,model,currentAction,controls;
-let recognition=null,isSpeaking=false,asleep=false;
-let lastInteraction=Date.now();
-const cache={};
-const availableClips=new Set();
-let playQueuePromise=Promise.resolve();
+const $ = (id) => document.getElementById(id);
+const ui = {
+  gate: $("gate"), bar: $("bar"), loadMsg: $("loadMsg"), loading: $("loading"), ready: $("ready"),
+  wake: $("wake"), error: $("error"), errText: $("errText"),
+  status: $("status"), statusText: $("statusText"), bgLoad: $("bgLoad"),
+  you: $("you"), line: $("line"), mic: $("mic"), form: $("chat"), text: $("text"), send: $("send"),
+};
 
-// ---------- Loading overlay ----------
-function createLoadingOverlay(){
-  const el=document.createElement("div");
-  el.id="bobLoading";
-  el.style.cssText=`
-    position:fixed;inset:0;background:#000;display:flex;flex-direction:column;
-    justify-content:center;align-items:center;color:#b8ffb8;font-family:monospace;
-    z-index:9999;transition:opacity .6s ease;`;
-  el.innerHTML=`
-    <div style="font-size:.95rem;opacity:.9;">Loading Bob...</div>
-    <div id="bobProgress" style="width:60%;height:12px;border:1px solid #b8ffb8;margin-top:14px">
-      <div id="bobBar" style="width:0%;height:100%;background:#b8ffb8;transition:width .2s"></div>
-    </div>
-    <div id="bobStatus" style="margin-top:8px;font-size:.85rem;opacity:.85">Initializing…</div>
-  `;
-  document.body.appendChild(el);
-  return el;
+// ---------- state ----------
+const stage = createStage();
+const clock = new THREE.Clock();
+const clips = new Map();
+let model, mixer, head, current = null, base = RIG;
+let state = "loading"; // loading | idle | thinking | talking | asleep
+let awake = false; // user has pressed "Wake Bob" (sound unlocked)
+let ears = null;
+let lastInteraction = performance.now();
+let lastSkit = 0, lastShift = 0, lastStory = 0;
+let linesQueued = 0;
+
+const STATUS = { loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'" };
+function setState(s) {
+  state = s;
+  const shown = s === "idle" && ears?.on ? "listening" : s;
+  ui.status.dataset.s = shown;
+  ui.statusText.textContent = STATUS[shown];
 }
 
-// ---------- Three ----------
-function initThree(){
-  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-  renderer.outputColorSpace=THREE.SRGBColorSpace;
-  renderer.setSize(window.innerWidth,window.innerHeight);
-  document.body.appendChild(renderer.domElement);
+// ---------- loading ----------
+const loader = new FBXLoader();
+const url = (name) => FBX_BASE + encodeURIComponent(name) + ".fbx";
 
-  scene=new THREE.Scene();
-  camera=new THREE.PerspectiveCamera(45,window.innerWidth/window.innerHeight,0.1,100);
-  camera.position.set(0,1.6,5.0); // slightly closer than v10.6
-
-  const hemi=new THREE.HemisphereLight(0xffffff,0x3a3a3a,0.9);
-  const key =new THREE.DirectionalLight(0xffffff,1.0); key.position.set(2.2,4.2,3.2);
-  const fill=new THREE.DirectionalLight(0xffffff,0.35); fill.position.set(-2.0,2.0,-2.6);
-  scene.add(hemi,key,fill);
-
-  controls=new OrbitControls(camera,renderer.domElement);
-  controls.enableZoom=false; controls.enablePan=false;
-
-  clock=new THREE.Clock();
-  window.addEventListener("resize",()=>{
-    camera.aspect=window.innerWidth/window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth,window.innerHeight);
-  });
-
-  // Quiet noisy FBX weight warnings
-  const _warn=console.warn;
-  console.warn=(...a)=>{ if(String(a[0]).includes("skinning weights")) return; _warn(...a); };
-
-  // Audio unlock fallback on first real gesture
-  document.addEventListener("pointerdown",()=>{
-    if(window._audioUnlocked) return;
-    try{ const ctx=new (window.AudioContext||window.webkitAudioContext)(); ctx.resume(); window._audioUnlocked=true; console.log("🔊 Audio unlocked"); }catch{}
-  },{once:true});
-}
-
-// ---------- Ghost shader material ----------
-function applyGhostMaterial(root){
-  const base = new THREE.MeshStandardMaterial({
-    color:new THREE.Color(0xE8E2D2),
-    roughness:0.52, metalness:0.08,
-    transparent:true, opacity:0.9,
-    emissive:new THREE.Color(0x96FFE6), emissiveIntensity:0.055
-  });
-
-  root.traverse(o=>{
-    if(!o.isMesh) return;
-    o.material = base.clone();
-    o.material.onBeforeCompile = (shader)=>{
-      shader.uniforms.uTime = { value: 0 };
-      shader.uniforms.uRimColor = { value: new THREE.Color(0x96FFE6) };
-      shader.uniforms.uRimMix = { value: 0.08 };
-      shader.uniforms.uShimmer = { value: 0.03 };
-
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <common>',
-        `#include <common>
-         varying vec3 vWPos;
-         varying vec3 vWNormal;
-         uniform float uTime;`
-      ).replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         vec4 wp = modelMatrix * vec4(transformed,1.0);
-         vWPos = wp.xyz;
-         vWNormal = normalize(mat3(modelMatrix)*objectNormal);
-         // tiny shimmer displacement
-         float s = sin(uTime*0.9 + wp.y*1.7 + wp.x*0.3)*0.0008;
-         transformed += normal * s;
-        `
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <common>',
-        `#include <common>
-         varying vec3 vWPos;
-         varying vec3 vWNormal;
-         uniform vec3 uRimColor;
-         uniform float uRimMix;
-         uniform float uShimmer;
-         uniform float uTime;`
-      ).replace(
-        '#include <output_fragment>',
-        `
-         vec3 V = normalize(cameraPosition - vWPos);
-         float f = pow(1.0 - max(0.0, dot(normalize(vWNormal), V)), 2.0);
-         vec3 rim = uRimColor * f * uRimMix;
-         float tw = (sin(uTime*2.0 + vWPos.y*2.3) * 0.5 + 0.5) * uShimmer;
-         gl_FragColor.rgb = (gl_FragColor.rgb + rim) * (1.0 + tw);
-         #include <output_fragment>
-        `
-      );
-      o.userData._tickShader = (t)=>{ shader.uniforms.uTime.value = t; };
-    };
-  });
-}
-
-// ---------- Model ----------
-async function loadRig(){
-  const loader=new FBXLoader();
-  const fbx=await loader.loadAsync(FBX_BASE+encodeURIComponent(DEFAULT_IDLE)+".fbx");
-  fbx.scale.setScalar(1);
-  // Removed ghost material for texture visibility
-  scene.add(fbx);
-
-  model=fbx;
-  mixer=new THREE.AnimationMixer(model);
-
-  const box=new THREE.Box3().setFromObject(model);
-  const center=box.getCenter(new THREE.Vector3());
-  const size=box.getSize(new THREE.Vector3());
-  model.position.sub(center);
-  camera.lookAt(0,size.y*0.5,0);
-
-// --- Camera auto-position fix (Debug UI Edition) ---
-const distance = Math.max(size.y * 2.0, 80);
-const height = size.y * 0.5;
-
-// Position camera safely behind Bob
-camera.position.set(0, height, -distance);
-camera.lookAt(0, height * 0.5, 0);
-
-// --- Lighting ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-scene.add(ambientLight);
-const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-dirLight.position.set(100, 200, -100);
-scene.add(dirLight);
-
-// --- Debug Controls & Overlay ---
-let debugMode = false;
-let moveSpeed = 5;
-let rotSpeed = 0.05;
-
-// Create debug UI overlay
-const debugUI = document.createElement('div');
-debugUI.style.position = 'fixed';
-debugUI.style.bottom = '20px';
-debugUI.style.right = '20px';
-debugUI.style.padding = '10px 15px';
-debugUI.style.background = 'rgba(0,0,0,0.7)';
-debugUI.style.color = '#00ff88';
-debugUI.style.fontFamily = 'monospace';
-debugUI.style.fontSize = '14px';
-debugUI.style.borderRadius = '10px';
-debugUI.style.display = 'none';
-debugUI.style.zIndex = '9999';
-debugUI.innerHTML = '<b>🧭 Debug Mode</b><br>' +
-'Ctrl+D = Toggle Debug<br>' +
-'W/S = Forward/Back<br>' +
-'A/D = Left/Right<br>' +
-'↑/↓ = Up/Down<br>' +
-'←/→ = Rotate<br>' +
-'L = Toggle Light<br>' +
-'1–9 = Play Anim<br>';
-document.body.appendChild(debugUI);
-
-window.addEventListener("keydown", (e) => {
-  if (e.ctrlKey && e.code === "KeyD") {
-    debugMode = !debugMode;
-    debugUI.style.display = debugMode ? 'block' : 'none';
-    console.log(debugMode ? "🧭 Debug Mode: ON" : "🧭 Debug Mode: OFF");
+function prepClip(clip) {
+  // Keep him on his mark: lock the hips' sideways/forward drift, keep the up-down bob.
+  for (const tr of clip.tracks) {
+    if (!/Hips\.position$/.test(tr.name)) continue;
+    const v = tr.values, x0 = v[0], z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
   }
-  if (!debugMode) return;
-
-  const dir = new THREE.Vector3();
-  camera.getWorldDirection(dir);
-
-  switch (e.code) {
-    case "KeyW": camera.position.addScaledVector(dir, moveSpeed); break;
-    case "KeyS": camera.position.addScaledVector(dir, -moveSpeed); break;
-    case "KeyA": camera.position.x -= moveSpeed; break;
-    case "KeyD": camera.position.x += moveSpeed; break;
-    case "ArrowUp": camera.position.y += moveSpeed; break;
-    case "ArrowDown": camera.position.y -= moveSpeed; break;
-    case "ArrowLeft": camera.rotation.y += rotSpeed; break;
-    case "ArrowRight": camera.rotation.y -= rotSpeed; break;
-    case "KeyL":
-      dirLight.visible = !dirLight.visible;
-      console.log("💡 Directional light:", dirLight.visible ? "ON" : "OFF");
-      break;
-    default:
-      if (e.code.startsWith("Digit")) {
-        const idx = parseInt(e.code.replace("Digit", ""), 10);
-        const clipName = [...availableClips][idx - 1];
-        if (clipName) {
-          console.log("🎞️ Playing animation:", clipName);
-          playClip(clipName);
-        }
-      }
-      break;
-  }
-  console.log("📷 Camera:", camera.position);
-});
-
-if (typeof controls !== 'undefined') {
-  controls.target.set(0, height * 0.5, 0);
-  controls.minDistance = 20;
-  controls.maxDistance = distance * 4;
-  controls.update();
+  return clip;
 }
 
-console.log("🎥 Camera positioned safely behind Bob:", camera.position);
-
-}
-
-// ---------- Animations (preload + queued plays) ----------
-async function loadClip(name){
-  if(cache[name]) return cache[name];
-  try{
-    const loader=new FBXLoader();
-    const fbx=await loader.loadAsync(FBX_BASE+encodeURIComponent(name)+".fbx");
-    const clip=fbx.animations?.[0];
-    if(clip){ cache[name]=clip; availableClips.add(name); }
-    return clip;
-  }catch{
-    console.warn("⚠️ Missing anim:", name);
+async function loadClip(name) {
+  if (clips.has(name)) return clips.get(name);
+  try {
+    const fbx = await loader.loadAsync(url(name));
+    const clip = fbx.animations?.[0];
+    if (clip) clips.set(name, prepClip(clip));
+    return clip || null;
+  } catch (e) {
+    console.warn("Missing animation:", name, e);
     return null;
   }
 }
-function enqueuePlay(name,loop=THREE.LoopRepeat,fade=1.2){
-  playQueuePromise = playQueuePromise.then(()=> playNow(name,loop,fade)).catch(()=>{});
-  return playQueuePromise;
-}
-async function playNow(name,loop=THREE.LoopRepeat,fade=1.2){
-  if(!mixer) return;
-  const clip=await loadClip(name);
-  if(!clip) return;
-  const next=mixer.clipAction(clip);
-  next.enabled=true; next.reset();
-  next.setLoop(loop,Infinity); next.clampWhenFinished=true;
 
-  if(currentAction && currentAction!==next){
-    currentAction.crossFadeTo(next, fade, false);
-  }else{
-    next.fadeIn(fade*0.6);
-  }
-  next.play();
-  currentAction=next;
+async function loadRig() {
+  const fbx = await loader.loadAsync(url(RIG), (e) => {
+    if (e.total) ui.bar.style.width = Math.round((e.loaded / e.total) * 100) + "%";
+  });
 
-  // camera focus pull on expressive moves
-  if(POOL_EXPRESSIVE.includes(name)){
-    softFocusOn(0.6);
-  }
-}
-const play = enqueuePlay;
+  // Mixamo exports in centimeters; scale him to ~1.8 m and stand him on the ground.
+  const box = new THREE.Box3().setFromObject(fbx);
+  const h = box.getSize(new THREE.Vector3()).y || 1;
+  fbx.scale.multiplyScalar(1.8 / h);
+  box.setFromObject(fbx);
+  const c = box.getCenter(new THREE.Vector3());
+  fbx.position.set(fbx.position.x - c.x, fbx.position.y - box.min.y, fbx.position.z - c.z);
 
-// ---------- Camera drift + focus pull ----------
-let focusT=0;
-function softFocusOn(amount=0.6){ focusT = Math.min(1, focusT + amount); }
-function updateCamera(dt){
-  // gentle drift
-  const t = performance.now()*0.0002;
-  const offX = Math.sin(t)*0.09;
-  const offZ = Math.cos(t*0.85)*0.11;
-  const anchor = new THREE.Vector3(0,1.6,5.0);
-  camera.position.lerp(new THREE.Vector3(anchor.x+offX, anchor.y, anchor.z+offZ), 0.05);
-
-  // focus pull (slight zoom-in during expressive, zoom-out over time)
-  const targetZ = 4.6 + 0.6*(1-focusT);
-  camera.position.z += (targetZ - camera.position.z)*0.04;
-  focusT = Math.max(0, focusT - dt*0.25);
-
-  controls.target.lerp(new THREE.Vector3(0,1.0,0), 0.06);
-  controls.update();
-}
-
-// ---------- Chat (robust: JSON or text) ----------
-async function askBob(prompt){
-  try{
-    const r = await fetch(WORKER_URL, {
-      method: "POST",
-      headers: { "Content-Type":"application/json" },
-      body: JSON.stringify({ prompt })
-    });
-
-    let reply = "Well shoot, reckon I'm tongue-tied.";
-    const ct = r.headers.get("content-type") || "";
-    try{
-      if(ct.includes("application/json")){
-        const j = await r.json();
-        reply = (j && (j.reply || j.text || j.message)) || reply;
-      }else{
-        const t = await r.text();
-        reply = (t && t.trim()) || reply;
-      }
-    }catch{}
-
-    await say(reply);
-  }catch(e){
-    console.warn("⚠️ Chat error:", e);
-  }
-}
-
-// ---------- Speech (story pacing, gestures, amplitude sway) ----------
-async function say(text){
-  if(isSpeaking || !text) return;
-  isSpeaking = true;
-  try{
-    recognition?.stop();
-
-    let mood="Talking";
-    if(/haha|lol|😂/.test(text)) mood="Laughing";
-    else if(/\?$/.test(text))   mood="Shaking Head No";
-    else if(/[!]$/.test(text))  mood="Yelling Out";
-    const prePause = (text.includes(",")||text.includes("...")) ? 320 : 160;
-
-    await play("Breathing Idle", THREE.LoopOnce, 0.8);
-    await new Promise(r=>setTimeout(r, prePause));
-    await play(mood, THREE.LoopRepeat, 0.9);
-
-    const resp = await fetch(`${WORKER_URL}/tts`,{
-      method:"POST", headers:{ "Content-Type":"application/json" },
-      body: JSON.stringify({ text, voice: VOICE.name, speed: VOICE.speed, pitch: VOICE.pitch })
-    });
-    if(!resp.ok) throw new Error(`TTS ${resp.status}`);
-
-    const blob=await resp.blob();
-    const url=URL.createObjectURL(blob);
-    const audio=new Audio(url);
-    audio.volume=1.0;
-
-    const ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const src=ctx.createMediaElementSource(audio);
-    const analyser=ctx.createAnalyser(); analyser.fftSize=1024;
-    const data=new Uint8Array(analyser.frequencyBinCount);
-    src.connect(analyser); analyser.connect(ctx.destination);
-
-    let phase=0;
-    function audioDrive(){
-      analyser.getByteTimeDomainData(data);
-      let avg=0; for(let i=0;i<data.length;i++) avg+=Math.abs(data[i]-128);
-      avg/=data.length; const amp=avg/128;
-      if(model){
-        phase+=0.085;
-        model.rotation.y += (Math.sin(phase*0.45)*0.022*amp - model.rotation.y)*0.22;
-        model.rotation.x += (Math.sin(phase*0.90)*0.012*amp - model.rotation.x)*0.22;
-      }
-      if(isSpeaking) requestAnimationFrame(audioDrive);
-    }
-    requestAnimationFrame(audioDrive);
-
-    // occasional gestures on long lines if available
-    let timer=null;
-    const gestures = ["Waving","Shrugging","Shaking Head No"].filter(a=>availableClips.has(a));
-    if(text.split(/\s+/).length>10 && gestures.length){
-      timer=setInterval(()=>{
-        if(!isSpeaking || asleep) return;
-        const pick = gestures[(Math.random()*gestures.length)|0];
-        play(pick, THREE.LoopOnce, 0.8);
-        setTimeout(()=>{ if(isSpeaking && !asleep) play("Talking", THREE.LoopRepeat, 0.7); }, 1400);
-      }, 3000 + Math.random()*1800);
-    }
-
-    audio.onended=()=>{
-      if(timer) clearInterval(timer);
-      isSpeaking=false;
-      model.rotation.set(0,0,0);
-      ctx.close();
-      if(!asleep) play(DEFAULT_IDLE, THREE.LoopRepeat, 1.1);
-      try{ recognition?.start(); }catch{}
-    };
-    await audio.play();
-  }catch(e){
-    console.warn("⚠️ TTS failed:", e);
-    isSpeaking=false;
-    if(!asleep) play(DEFAULT_IDLE, THREE.LoopRepeat, 1.0);
-  }
-}
-
-// ---------- Mic ----------
-function initSpeech(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ console.warn("SpeechRecognition unsupported"); return; }
-  recognition = new SR();
-  recognition.continuous = true;
-  recognition.lang = "en-US";
-
-  recognition.onresult = e=>{
-    const text = e.results[e.results.length-1][0].transcript.trim().toLowerCase();
-    console.log("🗣️ Heard:", text);
-    lastInteraction = Date.now();
-
-    if(asleep){
-      if(/^\s*hey\s*bob[!.?]*$/.test(text)) { heyBobDance(); }
-      else if(/hey\s*bob/.test(text)) { heyBobDance().then(()=>askBob(text)); }
-      return;
-    }
-
-    if(!isSpeaking){
-      if(/sleep|nap/.test(text)) { goSleep(); return; }
-      const shortHey = /^\s*hey\s*bob[!.?]*$/.test(text);
-      if(shortHey){ heyBobDance(); return; }
-
-      play("Looking Around", THREE.LoopOnce, 0.8);
-      say("Hmm...");
-      askBob(text);
-    }
-  };
-
-  recognition.onerror = e=>{
-    if(e.error==="no-speech") return;
-    console.warn("🎙️ Mic error:", e.error);
-    if(e.error==="not-allowed") alert("Enable microphone permissions and reload.");
-  };
-  recognition.onend = ()=>{
-    if(!isSpeaking && !asleep){
-      try{ recognition.start(); }catch{}
-    }
-  };
-
-  try{ recognition.start(); }catch(err){ console.warn("Mic start error:", err); }
-}
-
-// ---------- Behaviors ----------
-async function goSleep(){
-  if(asleep) return;
-  asleep=true;
-  await play("Sleeping Idle", THREE.LoopRepeat, 1.2);
-  await say("Catchin' me a bone nap...");
-}
-async function wakeBob(){
-  if(!asleep) return;
-  asleep=false;
-  await play("Waking", THREE.LoopOnce, 1.2);
-  setTimeout(()=>play(DEFAULT_IDLE, THREE.LoopRepeat, 1.1), 1500);
-  await say("Mornin', partner!");
-}
-async function heyBobDance(){
-  asleep=false;
-  await play("Silly Dancing", THREE.LoopRepeat, 1.0);
-  await say("Yee-haw! You called me, partner — time to dance!");
-  setTimeout(()=>play(DEFAULT_IDLE, THREE.LoopRepeat, 1.1), 6500);
-}
-
-// ---------- Idle systems ----------
-function startIdleShifts(){
-  setInterval(async()=>{
-    if(!mixer || asleep || isSpeaking) return;
-    const since = Date.now() - lastInteraction;
-    if(since > 9000){
-      const pool = POOL_IDLE.filter(a=>availableClips.has(a));
-      if(!pool.length) return;
-      const next = pool[(Math.random()*pool.length)|0];
-      await play(next, THREE.LoopRepeat, 1.1);
-    }
-  }, 17000);
-}
-
-function startRandomSkits(){
-  const SKITS = SKITS_DEF.filter(s=>availableClips.has(s.anim));
-  if(!SKITS.length) return;
-  setInterval(async()=>{
-    if(!mixer || asleep || isSpeaking) return;
-    const since = Date.now() - lastInteraction;
-    if(since > 20000){
-      const pick = SKITS[(Math.random()*SKITS.length)|0];
-      await play(pick.anim, THREE.LoopOnce, 1.2);
-      await new Promise(r=>setTimeout(r, 350));
-      await say(pick.lines[(Math.random()*pick.lines.length)|0]);
-      setTimeout(()=>{ if(!asleep) play(DEFAULT_IDLE, THREE.LoopRepeat, 1.15); }, 4200);
-    }
-  }, 58000 + Math.random()*42000);
-}
-
-const STORY_LINES = [
-  "Reminds me o’ a time out near Dusty Creek… wind talkin’ through the sage.",
-  "If bones could dream, I’d be thinkin’ about wide skies and quiet trails.",
-  "Ain’t much a sunrise can’t fix.",
-  "Funny thing about silence — it’s full o’ stories if you listen close."
-];
-function startIdleStories(){
-  setInterval(async()=>{
-    if(!mixer || asleep || isSpeaking) return;
-    const since = Date.now() - lastInteraction;
-    if(since > 45000){ // long idle → mini-monologue
-      await play("Breathing Idle", THREE.LoopRepeat, 1.1);
-      await say(STORY_LINES[(Math.random()*STORY_LINES.length)|0]);
-      setTimeout(()=>{ if(!asleep) play(DEFAULT_IDLE, THREE.LoopRepeat, 1.1); }, 3000);
-    }
-  }, 20000);
-}
-
-function startSleepTimer(){
-  setInterval(()=>{
-    if(asleep || isSpeaking) return;
-    const idle = Date.now() - lastInteraction;
-    if(idle > 120000) goSleep();
-  }, 10000);
-}
-
-// ---------- Loop ----------
-function animate(){
-  requestAnimationFrame(animate);
-  const dt=clock.getDelta();
-  // tick ghost shader time
-  scene.traverse(o=>{ if(o.isMesh && o.material && o.material.userData){} });
-  const t = performance.now()/1000;
-  scene.traverse(o=>{
-    if(o.isMesh && o.material && o.material.onBeforeCompile && o.userData._tickShader){
-      o.userData._tickShader(t);
+  const rim = { uRim: { value: 0.35 }, uRimColor: { value: stage.GHOST.clone() } };
+  fbx.traverse((o) => {
+    if (/Head$/.test(o.name) && !head) head = o;
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.frustumCulled = false;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+      if (m.opacity >= 1) m.transparent = false;
+      ghostRim(m, rim);
     }
   });
-  mixer?.update(dt);
-  updateCamera(dt);
-  renderer.render(scene,camera);
+  stage.scene.add(fbx);
+  stage.fit(1.8);
+
+  model = fbx;
+  model.userData.rim = rim;
+  mixer = new THREE.AnimationMixer(model);
+  if (fbx.animations?.[0]) clips.set(RIG, prepClip(fbx.animations[0]));
+  setBase(RIG, 0);
 }
 
-// ---------- Boot ----------
-async function initBob(){
-  const overlay=createLoadingOverlay();
-  const bar=overlay.querySelector("#bobBar");
-  const status=overlay.querySelector("#bobStatus");
-  try{
-    initThree();
-    status.textContent="Loading model...";
-    await loadRig();
+// Spectral rim light on whatever material the FBX came with.
+function ghostRim(mat, uniforms) {
+  mat.onBeforeCompile = (sh) => {
+    if (!sh.fragmentShader.includes("vViewPosition")) return;
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uRim;\nuniform vec3 uRimColor;")
+      .replace("#include <dithering_fragment>", `
+        { float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
+          gl_FragColor.rgb += uRimColor * fr * uRim; }
+        #include <dithering_fragment>`);
+  };
+  mat.needsUpdate = true;
+}
 
-    status.textContent="Preparing idle...";
-    await play(DEFAULT_IDLE);
-    animate();
+async function loadRest() {
+  const todo = ANIMS.filter((n) => !clips.has(n));
+  let done = 0;
+  const total = todo.length;
+  const show = () => (ui.bgLoad.textContent = done < total ? `· moves ${done}/${total}` : "");
+  show();
+  const worker = async () => {
+    while (todo.length) { await loadClip(todo.shift()); done++; show(); }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
 
-    const total=PRELOAD_ANIMS.length;
-    let done=0;
-    for(const n of PRELOAD_ANIMS){
-      await loadClip(n);
-      done++;
-      const pct=Math.floor((done/total)*100);
-      bar.style.width=pct+"%";
-      status.textContent=`Loading animations... ${pct}%`;
+// ---------- animation ----------
+function play(name, { once = false, fade = 0.45 } = {}) {
+  const clip = clips.get(name);
+  if (!clip || !mixer) return Promise.resolve(false);
+  const a = mixer.clipAction(clip);
+  if (a === current && !once) return Promise.resolve(true);
+  a.reset();
+  a.enabled = true;
+  a.setEffectiveTimeScale(1).setEffectiveWeight(1);
+  a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+  a.clampWhenFinished = once;
+  if (current && current !== a) a.crossFadeFrom(current, fade, false);
+  else a.fadeIn(fade);
+  a.play();
+  current = a;
+  if (!once) return Promise.resolve(true);
+  return new Promise((res) => {
+    const on = (e) => { if (e.action === a) { mixer.removeEventListener("finished", on); res(true); } };
+    mixer.addEventListener("finished", on);
+    setTimeout(() => res(false), (clip.duration + 2) * 1000);
+  });
+}
+
+function setBase(name, fade = 0.6) {
+  if (!clips.has(name)) name = clips.has("Neutral Idle") ? "Neutral Idle" : RIG;
+  base = name;
+  return play(name, { fade });
+}
+
+/** Play a one-shot move, then settle back into whatever the base pose is now. */
+async function gesture(name, fade = 0.35) {
+  if (!clips.has(name)) return;
+  const a = mixer.clipAction(clips.get(name));
+  await play(name, { once: true, fade });
+  if (current === a) play(base, { fade: 0.6 });
+}
+
+// ---------- talking ----------
+function moodFor(text) {
+  const t = text.toLowerCase();
+  if (/\b(ha|haha|hah|heh|hee)\b|funny|😂/.test(t)) return "Laughing";
+  if (/^(howdy|hello|hey|well hey|so long|see ya|bye)\b/.test(t)) return "Waving";
+  if (/^(no|nope|nah|not)\b/.test(t)) return "Shaking Head No";
+  if (/\b(reckon|maybe|dunno|not sure|guess|beats me)\b/.test(t)) return "Shrugging";
+  if (/!$/.test(t) && t.split(/\s+/).length < 7) return "Yelling Out";
+  return null;
+}
+
+let captionTimer = 0;
+function caption(text) {
+  clearTimeout(captionTimer);
+  ui.line.innerHTML = "";
+  const b = document.createElement("b");
+  b.textContent = "Bob";
+  ui.line.append(b, document.createTextNode(text));
+  ui.line.classList.add("show");
+}
+function hideCaption(delay = 2600) {
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => ui.line.classList.remove("show"), delay);
+}
+
+let gestureLoop = 0;
+function say(text) {
+  linesQueued++;
+  return speak(text, () => {
+    setState("talking");
+    ears?.pause(true);
+    caption(text);
+    const mood = moodFor(text);
+    setBase("Talking", 0.4);
+    if (mood) gesture(mood);
+    clearInterval(gestureLoop);
+    if (text.split(/\s+/).length > 14) {
+      gestureLoop = setInterval(() => { if (state === "talking" && current === mixer.clipAction(clips.get(base))) gesture("Shrugging"); }, 4200);
     }
+  }).then(() => {
+    if (--linesQueued > 0) return;
+    clearInterval(gestureLoop);
+    hideCaption();
+    lastInteraction = performance.now();
+    if (state === "talking") {
+      setState("idle");
+      setBase("Neutral Idle");
+    }
+    ears?.pause(false);
+  });
+}
 
-    status.textContent="All set!";
-    bar.style.width="100%";
-    setTimeout(()=>{ overlay.style.opacity=0; setTimeout(()=>overlay.remove(),600); },700);
+// ---------- conversation ----------
+async function hear(text, typed = false) {
+  text = text.trim();
+  if (!text) return;
+  lastInteraction = performance.now();
+  ui.you.textContent = `“${text}”`;
+  ui.you.classList.add("show");
+  setTimeout(() => ui.you.classList.remove("show"), 4000);
 
-    // Auto-click → unlock TTS/mic
-    const fakeClick=new MouseEvent("click",{bubbles:true,cancelable:true});
-    document.body.dispatchEvent(fakeClick);
-    document.body.addEventListener("click",()=>{ if(!recognition){ initSpeech(); console.log("🎙️ Mic activated."); } },{once:true});
+  const t = text.toLowerCase();
+  if (state === "asleep") {
+    if (!typed && !/\bbob\b/.test(t)) return; // he only stirs for his name
+    await wake();
+    if (/^(hey|hi|wake up),? bob[.!?]*$/.test(t)) return;
+  }
+  if (/\b(go to sleep|take a nap|nap time|bed ?time|goodnight|good night)\b/.test(t)) return sleep();
+  if (/^hey,? bob[.!?]*$/.test(t)) {
+    gesture("Silly Dancing");
+    return say("Yee-haw! You hollered, partner?");
+  }
 
-    startIdleShifts();
-    startRandomSkits();
-    startIdleStories();
-    startSleepTimer();
-  }catch(e){
-    console.error("❌ Boot failed:",e);
-    status.textContent="Error loading Bob!";
-    bar.style.background="#f55";
+  setState("thinking");
+  setBase("Breathing Idle");
+  if (Math.random() < 0.4) gesture("Looking Around");
+  const filler = setTimeout(() => say(FILLERS[(Math.random() * FILLERS.length) | 0]), 1400);
+  let reply;
+  try {
+    reply = await ask(text);
+  } catch (e) {
+    console.warn("Chat failed:", e);
+    reply = "Dang. Lost my line to the other side for a second there. Try me again?";
+  }
+  clearTimeout(filler);
+  await say(reply);
+}
+
+async function sleep() {
+  if (state === "asleep") return;
+  await say("Reckon I'll catch me a bone nap…");
+  setState("asleep");
+  setBase(clips.has("Sleeping Idle") ? "Sleeping Idle" : "Lying Down", 1.2);
+  caption("Zzz…");
+  hideCaption(4000);
+}
+
+async function wake() {
+  setState("idle");
+  await gesture("Waking");
+  setBase("Neutral Idle");
+  await say("Huh? Oh! Mornin', partner.");
+}
+
+// ---------- idle life ----------
+function idleTick() {
+  if (!model || state !== "idle" || linesQueued > 0) return;
+  const now = performance.now();
+  const quiet = now - lastInteraction;
+
+  if (quiet > 12000 && now - lastShift > 18000) {
+    lastShift = now;
+    const pool = IDLE_POOL.filter((n) => clips.has(n) && n !== base);
+    if (pool.length) setBase(pool[(Math.random() * pool.length) | 0], 1.0);
+  }
+  if (!awake) return; // no talking before sound is unlocked
+
+  if (quiet > 35000 && now - lastSkit > 70000 + Math.random() * 30000) {
+    lastSkit = now;
+    const options = SKITS.filter((s) => clips.has(s.anim));
+    const s = options[(Math.random() * options.length) | 0];
+    if (s) { gesture(s.anim); say(s.lines[(Math.random() * s.lines.length) | 0]); }
+  } else if (quiet > 80000 && now - lastStory > 120000) {
+    lastStory = now;
+    say(STORIES[(Math.random() * STORIES.length) | 0]);
+  } else if (quiet > 200000) {
+    sleep();
+  }
+}
+setInterval(idleTick, 1000);
+
+// ---------- frame loop ----------
+const look = new THREE.Euler();
+const lookQ = new THREE.Quaternion();
+let yaw = 0, pitch = 0;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = clock.elapsedTime;
+  const energy = voiceLevel();
+  mixer?.update(dt);
+
+  if (head && state !== "asleep") {
+    // follow the visitor with his eyes(ockets); nod along when he talks
+    const talking = state === "talking";
+    const ty = talking ? 0 : stage.pointer.x * 0.45;
+    const tp = (talking ? 0 : stage.pointer.y * 0.2) + Math.sin(t * 9) * energy * 0.12;
+    yaw += (ty - yaw) * Math.min(1, dt * 3);
+    pitch += (tp - pitch) * Math.min(1, dt * 6);
+    look.set(pitch, yaw, Math.sin(t * 4.3) * energy * 0.06);
+    head.quaternion.multiply(lookQ.setFromEuler(look));
+  }
+  if (model) model.userData.rim.uRim.value = 0.3 + energy * 1.4 + Math.sin(t * 1.3) * 0.05;
+
+  stage.update(dt, t, energy);
+}
+
+// ---------- UI ----------
+ui.wake.addEventListener("click", async () => {
+  try { await unlockAudio(); } catch (e) { console.warn("Audio unlock failed", e); }
+  awake = true;
+  ui.gate.classList.add("gone");
+  document.body.classList.add("awake");
+  lastInteraction = performance.now();
+
+  ears = createEars({
+    onHeard: (txt) => { if (state !== "talking" && state !== "thinking") hear(txt); },
+    onState: (on, why) => {
+      ui.mic.classList.toggle("on", on);
+      if (why === "blocked") ui.mic.title = "Mic is blocked. Allow it in your browser settings.";
+      if (state === "idle") setState("idle");
+    },
+  });
+  if (ears) ears.set(true);
+  else { ui.mic.disabled = true; ui.mic.title = "This browser can't listen. Type to Bob instead."; }
+
+  if (state === "idle") {
+    gesture("Waving");
+    say("Howdy, partner! Name's Bob. What's on your mind?");
+  }
+});
+
+ui.mic.addEventListener("click", () => ears?.set(!ears.on));
+
+ui.form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = ui.text.value;
+  ui.text.value = "";
+  if (state === "thinking") return;
+  hear(v, true);
+});
+
+// ---------- boot ----------
+function fail(err) {
+  console.error("Boot failed:", err);
+  const msg = String(err?.message || err);
+  const net = /fetch|network|load|cors/i.test(msg);
+  ui.loading.hidden = true;
+  ui.ready.hidden = true;
+  ui.error.hidden = false;
+  ui.errText.textContent = net
+    ? `Couldn't download Bob's 3D model.\n${url(RIG)}\n\nThe file host may be down, or it's blocking this site (CORS).\n\nDetails: ${msg}`
+    : msg;
+}
+
+async function boot() {
+  try {
+    if (!window.WebGLRenderingContext) throw new Error("This browser doesn't support WebGL.");
+    frame();
+    ui.loadMsg.textContent = "Diggin' him up…";
+    await loadRig();
+    setState("idle");
+    ui.loading.hidden = true;
+    ui.ready.hidden = false;
+    loadRest();
+  } catch (e) {
+    fail(e);
   }
 }
 
-setTimeout(initBob,700);
+window.bob = { play, gesture, say, clips, get state() { return state; } }; // console tinkering
+boot();

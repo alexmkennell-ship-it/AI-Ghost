@@ -1,0 +1,211 @@
+// Stage: renderer, night-desert set, lighting, bloom, camera framing.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const GHOST = new THREE.Color(0x9dffd8);
+
+export function createStage() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05070c);
+  scene.fog = new THREE.FogExp2(0x070b12, 0.075);
+
+  const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 200);
+
+  // ---------- lights ----------
+  scene.add(new THREE.HemisphereLight(0x3a4a66, 0x0b0805, 0.55));
+
+  const lantern = new THREE.SpotLight(0xffc489, 26, 12, Math.PI / 5, 0.6, 1.6); // warm key, front-left
+  lantern.position.set(-2.2, 3.0, 2.6);
+  lantern.castShadow = true;
+  lantern.shadow.mapSize.set(1024, 1024);
+  lantern.shadow.bias = -0.0004;
+  scene.add(lantern, lantern.target);
+
+  const moon = new THREE.DirectionalLight(0x8fb4ff, 1.6); // cold back rim
+  moon.position.set(2.5, 4, -4);
+  scene.add(moon);
+
+  const spirit = new THREE.PointLight(GHOST, 1.2, 4, 2); // ghost glow, pulses when he talks
+  spirit.position.set(0, 1.2, 0.6);
+  scene.add(spirit);
+
+  // ---------- ground ----------
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(30, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1a140f, roughness: 1, metalness: 0 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // glowing summoning ring under his boots
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.66, 96),
+    new THREE.MeshBasicMaterial({ color: GHOST, transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.005;
+  scene.add(ring);
+
+  const pool = new THREE.Mesh(
+    new THREE.CircleGeometry(1.4, 64),
+    new THREE.MeshBasicMaterial({ map: radialTexture(), color: GHOST, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })
+  );
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.004;
+  scene.add(pool);
+
+  // ---------- backdrop: mesas, moon, stars ----------
+  scene.add(mesas());
+  const moonDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.1, 48),
+    new THREE.MeshBasicMaterial({ color: 0xdfe8ff, toneMapped: false, fog: false })
+  );
+  moonDisc.position.set(7, 7.5, -26);
+  scene.add(moonDisc);
+  scene.add(stars());
+  const dust = dustMotes();
+  scene.add(dust);
+
+  // ---------- post ----------
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.6, 0.82);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  // ---------- framing ----------
+  const frame = { height: 1.8, look: new THREE.Vector3(0, 1.1, 0), dist: 4.4 };
+  const pointer = new THREE.Vector2();
+  window.addEventListener("pointermove", (e) => {
+    pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+  });
+
+  function fit(height) {
+    frame.height = height;
+    frame.look.set(0, height * 0.58, 0);
+    const portrait = window.innerWidth < window.innerHeight;
+    // keep head-to-boots in view; pull back further on tall phone screens
+    const vfov = THREE.MathUtils.degToRad(camera.fov);
+    frame.dist = (height * (portrait ? 1.6 : 1.3)) / 2 / Math.tan(vfov / 2);
+  }
+
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    fit(frame.height);
+  }
+  window.addEventListener("resize", onResize);
+  onResize();
+
+  let focus = 0; // 0 = wide, 1 = pushed in
+  const camPos = new THREE.Vector3();
+
+  function update(dt, t, energy) {
+    focus += ((energy > 0.02 ? 1 : 0) - focus) * Math.min(1, dt * 0.8);
+    const d = frame.dist * (1 - 0.12 * focus);
+    camPos.set(
+      Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
+      frame.look.y + 0.15 - pointer.y * 0.15 + Math.sin(t * 0.21) * 0.04,
+      d
+    );
+    camera.position.lerp(camPos, Math.min(1, dt * 2.5));
+    camera.lookAt(frame.look);
+
+    spirit.intensity = 0.9 + energy * 7 + Math.sin(t * 2.1) * 0.15;
+    ring.material.opacity = 0.35 + energy * 1.6 + Math.sin(t * 1.7) * 0.08;
+    pool.material.opacity = 0.16 + energy * 0.6;
+    lantern.intensity = 26 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
+    dust.userData.tick(t);
+    composer.render(dt);
+  }
+
+  return { THREE, scene, camera, renderer, fit, update, pointer, GHOST };
+}
+
+// ---------- props ----------
+function radialTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, "rgba(255,255,255,1)");
+  grd.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function mesas() {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0x0b0f18, fog: false });
+  const shapes = [
+    [-14, -22, 9, 3.2], [-4, -26, 6, 2.2], [9, -24, 11, 4.2], [20, -20, 7, 2.6], [-24, -16, 8, 2.8],
+  ];
+  for (const [x, z, w, h] of shapes) {
+    const s = new THREE.Shape();
+    s.moveTo(-w / 2, 0);
+    s.lineTo(-w / 2 + w * 0.18, h);
+    s.lineTo(w / 2 - w * 0.22, h);
+    s.lineTo(w / 2, 0);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mat);
+    m.position.set(x, 0, z);
+    m.lookAt(0, 0, 0);
+    group.add(m);
+  }
+  return group;
+}
+
+function stars() {
+  const n = 900, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.42;
+    const r = 60;
+    pos.set([Math.cos(th) * Math.sin(ph) * r, Math.cos(ph) * r * 0.9 + 2, Math.sin(th) * Math.sin(ph) * r - 10], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfe0ff, size: 0.12, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.85 }));
+}
+
+function dustMotes() {
+  const n = 140, pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    pos.set([(Math.random() - 0.5) * 5, Math.random() * 2.6, (Math.random() - 0.5) * 3], i * 3);
+    seed[i] = Math.random() * 100;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0x9dffd8, size: 0.018, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  const base = pos.slice();
+  pts.userData.tick = (t) => {
+    const a = g.attributes.position.array;
+    for (let i = 0; i < n; i++) {
+      const s = seed[i];
+      a[i * 3] = base[i * 3] + Math.sin(t * 0.3 + s) * 0.25;
+      a[i * 3 + 1] = (base[i * 3 + 1] + t * 0.06 + s) % 2.6;
+      a[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * 0.25 + s) * 0.2;
+    }
+    g.attributes.position.needsUpdate = true;
+  };
+  return pts;
+}

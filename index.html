@@ -2,18 +2,143 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070c" />
   <title>Bob the Bone Cowboy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
-        "three/": "https://cdn.jsdelivr.net/npm/three@0.165.0/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
       }
     }
   </script>
+  <style>
+    :root{
+      --ghost:#9dffd8; --ghost-dim:rgba(157,255,216,.18);
+      --bone:#efe6d2; --ink:#05070c; --ember:#ffb45e; --red:#ff6b6b;
+      --glass:rgba(10,16,22,.55); --line:rgba(239,230,210,.14);
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:var(--ink);color:var(--bone);
+      font-family:Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+    canvas{display:block;position:fixed;inset:0;touch-action:none}
+    button{font:inherit;color:inherit;cursor:pointer}
+
+    /* ---------- HUD ---------- */
+    .brand{position:fixed;top:max(18px,env(safe-area-inset-top));left:22px;z-index:5;pointer-events:none}
+    .brand h1{margin:0;font-family:Rye,serif;font-weight:400;font-size:clamp(26px,4vw,40px);letter-spacing:.04em;
+      color:var(--bone);text-shadow:0 0 18px var(--ghost-dim),0 2px 0 #000}
+    .brand p{margin:2px 0 0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--ghost);opacity:.75}
+
+    .status{position:fixed;top:max(22px,env(safe-area-inset-top));right:22px;z-index:5;display:flex;align-items:center;gap:8px;
+      padding:7px 13px;border-radius:999px;background:var(--glass);border:1px solid var(--line);
+      backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+    .status i{width:8px;height:8px;border-radius:50%;background:#6c7a80;box-shadow:0 0 0 0 transparent;transition:background .3s}
+    .status[data-s=listening] i{background:var(--ghost);animation:pulse 1.4s infinite}
+    .status[data-s=thinking] i{background:var(--ember);animation:pulse .8s infinite}
+    .status[data-s=talking] i{background:var(--ghost);box-shadow:0 0 12px var(--ghost)}
+    .status[data-s=asleep] i{background:#5b6bff}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(157,255,216,.6)}100%{box-shadow:0 0 0 10px rgba(157,255,216,0)}}
+    .status .bg{opacity:.55;text-transform:none;letter-spacing:0;margin-left:4px}
+
+    /* captions */
+    .captions{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));
+      width:min(720px,calc(100% - 32px));z-index:5;text-align:center;pointer-events:none}
+    .you{font-size:13px;color:var(--bone);opacity:0;transition:opacity .4s;margin-bottom:10px}
+    .you.show{opacity:.6}
+    .line{display:inline-block;font-size:clamp(17px,2.3vw,22px);line-height:1.45;padding:12px 20px;border-radius:16px;
+      background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+      opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s;text-shadow:0 1px 2px #000}
+    .line.show{opacity:1;transform:none}
+    .line b{font-family:Rye,serif;font-weight:400;color:var(--ghost);margin-right:8px;font-size:.85em}
+
+    /* composer */
+    .composer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));z-index:6;
+      width:min(560px,calc(100% - 28px));display:flex;gap:10px;align-items:center;
+      opacity:0;pointer-events:none;transition:opacity .5s}
+    body.awake .composer{opacity:1;pointer-events:auto}
+    .mic{flex:none;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--glass);
+      backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:grid;place-items:center;position:relative;transition:background .25s,border-color .25s}
+    .mic svg{width:22px;height:22px}
+    .mic.on{background:rgba(157,255,216,.16);border-color:var(--ghost);color:var(--ghost)}
+    .mic.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--ghost);opacity:.5;animation:ring 1.8s infinite}
+    .mic:disabled{opacity:.35;cursor:not-allowed}
+    @keyframes ring{0%{transform:scale(.9);opacity:.6}100%{transform:scale(1.25);opacity:0}}
+    form{flex:1;display:flex;height:56px;border-radius:28px;border:1px solid var(--line);background:var(--glass);
+      backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);overflow:hidden}
+    form input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--bone);font:inherit;font-size:16px;padding:0 20px}
+    form input::placeholder{color:rgba(239,230,210,.4)}
+    form button{border:0;background:none;padding:0 20px;color:var(--ghost);font-weight:600;letter-spacing:.04em}
+    form button:disabled{opacity:.3}
+
+    /* ---------- Gate (loading / wake / error) ---------- */
+    .gate{position:fixed;inset:0;z-index:10;display:grid;place-items:center;text-align:center;padding:24px;
+      background:radial-gradient(ellipse at 50% 40%,rgba(10,22,26,.55),rgba(5,7,12,.96) 70%);transition:opacity .8s}
+    .gate.gone{opacity:0;pointer-events:none}
+    .gate h2{font-family:Rye,serif;font-weight:400;font-size:clamp(34px,6vw,58px);margin:0;text-shadow:0 0 28px var(--ghost-dim)}
+    .gate .sub{margin:8px 0 26px;color:var(--ghost);letter-spacing:.3em;text-transform:uppercase;font-size:12px;opacity:.8}
+    .bar{width:min(320px,70vw);height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin:0 auto}
+    .bar div{height:100%;width:0;background:var(--ghost);box-shadow:0 0 12px var(--ghost);transition:width .3s}
+    .msg{margin-top:14px;font-size:13px;opacity:.6;min-height:1.2em}
+    .wake{margin-top:8px;padding:16px 34px;border-radius:999px;border:1px solid var(--ghost);background:rgba(157,255,216,.08);
+      font-family:Rye,serif;font-size:20px;letter-spacing:.04em;box-shadow:0 0 30px rgba(157,255,216,.15);transition:transform .2s,background .2s}
+    .wake:hover{background:rgba(157,255,216,.16);transform:translateY(-1px)}
+    .hint{margin-top:16px;font-size:12px;opacity:.45}
+    .err{max-width:520px}
+    .err pre{white-space:pre-wrap;text-align:left;font-size:12px;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);
+      color:#ffc9c9;padding:12px 14px;border-radius:10px;margin:16px 0}
+    .retry{padding:10px 22px;border-radius:999px;border:1px solid var(--line);background:var(--glass)}
+    [hidden]{display:none!important}
+
+    @media (max-width:560px){
+      .brand h1{font-size:24px}.brand p{font-size:10px}
+      .captions{bottom:calc(100px + env(safe-area-inset-bottom))}
+    }
+  </style>
 </head>
-<body style="margin:0; overflow:hidden; background:black;">
+<body>
+  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p></header>
+  <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
+
+  <div class="captions">
+    <div class="you" id="you"></div>
+    <div class="line" id="line"></div>
+  </div>
+
+  <div class="composer">
+    <button class="mic" id="mic" title="Talk to Bob" aria-label="Toggle microphone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <form id="chat" autocomplete="off">
+      <input id="text" placeholder="Say somethin' to Bob…" maxlength="300" />
+      <button type="submit" id="send">Send</button>
+    </form>
+  </div>
+
+  <div class="gate" id="gate">
+    <div>
+      <h2>Bob</h2>
+      <div class="sub">the bone cowboy</div>
+      <div id="loading">
+        <div class="bar"><div id="bar"></div></div>
+        <div class="msg" id="loadMsg">Diggin' him up…</div>
+      </div>
+      <div id="ready" hidden>
+        <button class="wake" id="wake">Wake Bob</button>
+        <div class="hint">Turns on sound and the mic. Say “Hey Bob,” or just type.</div>
+      </div>
+      <div id="error" class="err" hidden>
+        <div class="msg" style="opacity:.85">Bob's stuck in the dirt.</div>
+        <pre id="errText"></pre>
+        <button class="retry" onclick="location.reload()">Try again</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

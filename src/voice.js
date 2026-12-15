@@ -1,0 +1,179 @@
+// Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
+// and listening through the browser's speech recognition.
+
+export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
+const VOICE = { voice: "onyx", speed: 0.8, pitch: -2.0 };
+
+let ctx = null;
+let analyser = null;
+let meter = null;
+let level = 0; // smoothed 0..1 loudness of whatever Bob is saying right now
+let fakeTalk = 0; // >0 while the browser's built-in voice is talking (no analyser available)
+
+/** Must run inside a real tap/click so the browser allows sound. */
+export async function unlockAudio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.connect(ctx.destination);
+    meter = new Uint8Array(analyser.fftSize);
+  }
+  if (ctx.state !== "running") await ctx.resume();
+  // play one silent sample: iOS needs this to fully open the audio path
+  const b = ctx.createBuffer(1, 1, 22050);
+  const s = ctx.createBufferSource();
+  s.buffer = b;
+  s.connect(ctx.destination);
+  s.start(0);
+}
+
+/** Smoothed voice energy, 0..1. Call once per frame. */
+export function voiceLevel() {
+  let raw = 0;
+  if (analyser && meter) {
+    analyser.getByteTimeDomainData(meter);
+    let sum = 0;
+    for (let i = 0; i < meter.length; i++) {
+      const v = (meter[i] - 128) / 128;
+      sum += v * v;
+    }
+    raw = Math.min(1, Math.sqrt(sum / meter.length) * 4);
+  }
+  if (fakeTalk > 0) raw = Math.max(raw, 0.25 + 0.25 * Math.abs(Math.sin(performance.now() / 90)));
+  level += (raw - level) * (raw > level ? 0.5 : 0.15);
+  return level;
+}
+
+// ---------- chat ----------
+const history = [];
+
+export async function ask(prompt) {
+  history.push({ role: "user", content: prompt });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(WORKER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // `history` is extra context; the worker can ignore it if it doesn't use it
+      body: JSON.stringify({ prompt, history: history.slice(-8) }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) throw new Error(`Chat ${r.status}`);
+    const ct = r.headers.get("content-type") || "";
+    let reply = "";
+    if (ct.includes("json")) {
+      const j = await r.json();
+      reply = j?.reply || j?.text || j?.message || j?.response || "";
+    } else {
+      reply = (await r.text()).trim();
+    }
+    reply = reply || "Well shoot, reckon I'm tongue-tied.";
+    history.push({ role: "assistant", content: reply });
+    return reply;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- speaking ----------
+let queue = Promise.resolve();
+
+/**
+ * Queue a line for Bob to say. Lines never get dropped; they play in order.
+ * onStart(text) fires when this line actually begins.
+ */
+export function speak(text, onStart) {
+  const pending = ctx && text ? fetchTTS(text).catch((e) => e) : null; // start downloading now
+  const run = () => speakNow(text, onStart, pending).catch((e) => console.warn("speak failed", e));
+  queue = queue.then(run, run);
+  return queue;
+}
+
+/** Pre-fetches TTS audio so it is ready by the time the queue reaches it. */
+function fetchTTS(text) {
+  return fetch(`${WORKER_URL}/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, ...VOICE }),
+  }).then(async (r) => {
+    if (!r.ok) throw new Error(`TTS ${r.status}`);
+    return r.arrayBuffer();
+  });
+}
+
+async function speakNow(text, onStart, pending) {
+  if (!text) return;
+  let buf = null;
+  try {
+    if (!ctx || !pending) throw new Error("audio locked");
+    const data = await pending;
+    if (data instanceof Error) throw data;
+    buf = await ctx.decodeAudioData(data);
+  } catch (e) {
+    console.warn("TTS unavailable, using browser voice:", e.message);
+    return browserVoice(text, onStart);
+  }
+  onStart?.(text);
+  await new Promise((resolve) => {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(analyser);
+    src.onended = resolve;
+    src.start();
+  });
+}
+
+function browserVoice(text, onStart) {
+  return new Promise((resolve) => {
+    if (!("speechSynthesis" in window)) { onStart?.(text); setTimeout(resolve, 600 + text.length * 55); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    u.voice = voices.find((v) => /en-US/.test(v.lang) && /male|daniel|fred|alex|guy/i.test(v.name)) || voices.find((v) => /^en/.test(v.lang)) || null;
+    u.pitch = 0.55;
+    u.rate = 0.9;
+    u.onstart = () => { fakeTalk++; onStart?.(text); };
+    const done = () => { fakeTalk = Math.max(0, fakeTalk - 1); resolve(); };
+    u.onend = done;
+    u.onerror = done;
+    speechSynthesis.speak(u);
+  });
+}
+
+// ---------- listening ----------
+export function createEars({ onHeard, onState }) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+
+  const rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.lang = "en-US";
+
+  let want = false; // user wants the mic on
+  let paused = false; // muted while Bob talks so he doesn't hear himself
+  let running = false;
+
+  const sync = () => {
+    const should = want && !paused;
+    if (should && !running) { try { rec.start(); running = true; } catch {} }
+    if (!should && running) { try { rec.stop(); } catch {} }
+    onState?.(want);
+  };
+
+  rec.onresult = (e) => {
+    const r = e.results[e.results.length - 1];
+    if (r.isFinal) onHeard(r[0].transcript.trim());
+  };
+  rec.onend = () => { running = false; setTimeout(sync, 250); };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { want = false; onState?.(false, "blocked"); }
+  };
+
+  return {
+    get on() { return want; },
+    set(v) { want = v; sync(); },
+    pause(v) { paused = v; sync(); },
+  };
+}
