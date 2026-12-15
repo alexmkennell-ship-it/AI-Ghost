@@ -78,7 +78,7 @@ async function loadClip(name) {
   try {
     const fbx = await loader.loadAsync(url(name));
     const clip = fbx.animations?.[0];
-    if (clip) clips.set(name, prepClip(clip));
+    if (clip) { clip.name = name; clips.set(name, prepClip(clip)); }
     return clip || null;
   } catch (e) {
     console.warn("Missing animation:", name, e);
@@ -101,17 +101,19 @@ async function loadRig() {
   fbx.position.set(fbx.position.x - c.x, fbx.position.y - box.min.y, fbx.position.z - c.z);
 
   const rim = { uRim: { value: 0.35 }, uRimColor: { value: stage.GHOST.clone() } };
+  matReport.length = 0;
   fbx.traverse((o) => {
     if (/Head$/.test(o.name) && !head) head = o;
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-      if (m.opacity >= 1) m.transparent = false;
-      ghostRim(m, rim);
-    }
+    const conv = (m) => {
+      const nm = toStandard(m, o.geometry);
+      matReport.push(`${o.name.slice(0, 18)} | ${m.type} #${m.color?.getHexString()} map:${m.map ? "y" : "n"}`);
+      ghostRim(nm, rim);
+      return nm;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
   });
   stage.scene.add(fbx);
   stage.fit(1.8);
@@ -119,11 +121,44 @@ async function loadRig() {
   model = fbx;
   model.userData.rim = rim;
   mixer = new THREE.AnimationMixer(model);
-  if (fbx.animations?.[0]) clips.set(RIG, prepClip(fbx.animations[0]));
-  setBase(RIG, 0);
+  if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
+  setBase(RIG, 0.3);
 }
 
-// Spectral rim light on whatever material the FBX came with.
+// The FBX ships Phong materials whose diffuse comes through black, so rebuild
+// each one as a standard PBR material that actually takes the scene's light.
+const BONE = new THREE.Color(0xe8dfcc);
+const matReport = [];
+function toStandard(m, geo) {
+  const hasMap = !!m.map;
+  if (hasMap) m.map.colorSpace = THREE.SRGBColorSpace;
+  const c = m.color ? m.color.clone() : BONE.clone();
+  const lum = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+  const nm = new THREE.MeshStandardMaterial({
+    name: m.name,
+    map: m.map || null,
+    normalMap: m.normalMap || null,
+    alphaMap: m.alphaMap || null,
+    color: hasMap ? 0xffffff : lum < 0.08 ? BONE : c,
+    roughness: 0.78,
+    metalness: 0.0,
+    transparent: m.opacity < 1,
+    opacity: m.opacity,
+    alphaTest: m.alphaMap ? 0.5 : 0,
+    vertexColors: !!geo?.attributes?.color,
+    emissive: 0x9dffd8,
+    emissiveIntensity: 0.02,
+    side: m.side,
+  });
+  // A texture that never loaded samples as black; drop it once we know.
+  if (hasMap) setTimeout(() => {
+    const img = nm.map?.image;
+    if (!img || !(img.width || img.videoWidth)) { nm.map = null; nm.color.copy(BONE); nm.needsUpdate = true; }
+  }, 4000);
+  return nm;
+}
+
+// Spectral rim light.
 function ghostRim(mat, uniforms) {
   mat.onBeforeCompile = (sh) => {
     if (!sh.fragmentShader.includes("vViewPosition")) return;
@@ -417,6 +452,25 @@ async function boot() {
   } catch (e) {
     fail(e);
   }
+}
+
+// ?debug in the URL shows what the animation system is doing (screenshot-friendly).
+if (/[?&]debug/.test(location.search)) {
+  const box = document.createElement("pre");
+  box.style.cssText = "position:fixed;left:8px;top:90px;z-index:20;max-width:92vw;max-height:55vh;overflow:auto;margin:0;padding:8px 10px;font:11px/1.35 ui-monospace,monospace;color:#9dffd8;background:rgba(0,0,0,.75);border-radius:8px;pointer-events:none;white-space:pre-wrap";
+  document.body.append(box);
+  setInterval(() => {
+    const acts = mixer ? mixer._actions.filter((a) => a.isRunning() || a.getEffectiveWeight() > 0.001)
+      .map((a) => `${a.getClip().name.slice(0, 22)} w=${a.getEffectiveWeight().toFixed(2)} t=${a.time.toFixed(1)}/${a.getClip().duration.toFixed(1)}${a.paused ? " paused" : ""}`) : [];
+    box.textContent = [
+      `state=${state} base=${base} awake=${awake}`,
+      `clips: ${[...clips.keys()].join(", ")}`,
+      `loading: ${[...loading].join(", ") || "-"}`,
+      `head bone: ${head?.name || "none"}`,
+      `actions:`, ...acts,
+      `materials:`, ...matReport.slice(0, 12),
+    ].join("\n");
+  }, 500);
 }
 
 window.bob = { play, gesture, say, clips, get state() { return state; } }; // console tinkering
