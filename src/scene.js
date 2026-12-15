@@ -18,7 +18,7 @@ export function createStage() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.35;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.prepend(renderer.domElement);
@@ -31,16 +31,20 @@ export function createStage() {
   camera.position.set(0, 1.6, 7);
 
   // ---------- lights ----------
-  scene.add(new THREE.HemisphereLight(0x3a4a66, 0x0b0805, 0.55));
+  scene.add(new THREE.HemisphereLight(0x8a9cc0, 0x2a1d12, 1.6));
 
-  const lantern = new THREE.SpotLight(0xffc489, 26, 12, Math.PI / 5, 0.6, 1.6); // warm key, front-left
+  const front = new THREE.DirectionalLight(0xfff1dd, 1.8); // soft fill from the viewer so his face/clothes read
+  front.position.set(0.6, 2.2, 5);
+  scene.add(front);
+
+  const lantern = new THREE.SpotLight(0xffc489, 70, 16, Math.PI / 4.5, 0.55, 1.2); // warm key, front-left
   lantern.position.set(-2.2, 3.0, 2.6);
   lantern.castShadow = true;
   lantern.shadow.mapSize.set(1024, 1024);
   lantern.shadow.bias = -0.0004;
   scene.add(lantern, lantern.target);
 
-  const moon = new THREE.DirectionalLight(0x8fb4ff, 1.6); // cold back rim
+  const moon = new THREE.DirectionalLight(0x8fb4ff, 2.4); // cold back rim
   moon.position.set(2.5, 4, -4);
   scene.add(moon);
 
@@ -136,7 +140,7 @@ export function createStage() {
     spirit.intensity = 0.9 + energy * 7 + Math.sin(t * 2.1) * 0.15;
     ring.material.opacity = 0.35 + energy * 1.6 + Math.sin(t * 1.7) * 0.08;
     pool.material.opacity = 0.16 + energy * 0.6;
-    lantern.intensity = 26 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
+    lantern.intensity = 70 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
     dust.userData.tick(t);
     composer.render(dt);
   }
