@@ -94,7 +94,7 @@ export function createStage() {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.6, 0.82);
-  composer.addPass(bloom);
+  if (!/[?&]nobloom/.test(location.search)) composer.addPass(bloom); // ?nobloom to rule it out
   composer.addPass(new OutputPass());
 
   // ---------- framing ----------

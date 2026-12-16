@@ -119,6 +119,7 @@ async function loadRig() {
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
+    if (repairNormals(o.geometry)) fixedNormals++;
     const conv = (m) => {
       if (!m.map) return boneMat; // one shared material for all 244 untextured bone pieces
       const nm = toStandard(m, o.geometry);
@@ -136,10 +137,33 @@ async function loadRig() {
   mixer = new THREE.AnimationMixer(model);
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
   setBase(RIG, 0.3); // he waves until his idle loop arrives
-  dressUp();
+  if (!/[?&]nohat/.test(location.search)) dressUp();
 }
 
 let sizeInfo = "";
+let fixedNormals = 0;
+// Some imported bone pieces carry zero-length or NaN normals. Lighting those
+// pixels yields NaN, and the bloom pass smears NaN into big black blocks.
+function repairNormals(geo) {
+  const n = geo.attributes.normal;
+  let bad = !n;
+  if (n) {
+    const a = n.array;
+    for (let i = 0; i < a.length; i += 3) {
+      const l = a[i] * a[i] + a[i + 1] * a[i + 1] + a[i + 2] * a[i + 2];
+      if (!(l > 1e-8)) { bad = true; break; }
+    }
+  }
+  if (bad) {
+    geo.deleteAttribute("normal");
+    geo.computeVertexNormals();
+    const a = geo.attributes.normal.array; // degenerate triangles can still leave zeros
+    for (let i = 0; i < a.length; i += 3) {
+      if (!(a[i] * a[i] + a[i + 1] * a[i + 1] + a[i + 2] * a[i + 2] > 1e-8)) { a[i] = 0; a[i + 1] = 1; a[i + 2] = 0; }
+    }
+  }
+  return bad;
+}
 function bindBox(root) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3(), tmp = new THREE.Box3();
@@ -246,8 +270,9 @@ function ghostRim(mat, uniforms) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uRim;\nuniform vec3 uRimColor;")
       .replace("#include <dithering_fragment>", `
-        { float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
-          gl_FragColor.rgb += uRimColor * fr * uRim; }
+        { float fr = pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
+          gl_FragColor.rgb += uRimColor * fr * uRim;
+          if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.9, 0.87, 0.8, 1.0); }
         #include <dithering_fragment>`);
   };
   mat.needsUpdate = true;
@@ -547,7 +572,7 @@ if (/[?&]debug/.test(location.search)) {
       `state=${state} base=${base} awake=${awake}`,
       `clips: ${[...clips.keys()].join(", ")}`,
       `loading: ${[...loading].join(", ") || "-"}`,
-      `head bone: ${head?.name || "none"}  ${sizeInfo}`,
+      `head bone: ${head?.name || "none"}  ${sizeInfo}  normals fixed: ${fixedNormals}`,
       `actions:`, ...acts,
       `materials:`, ...matReport.slice(0, 12),
     ].join("\n");
