@@ -99,13 +99,16 @@ async function loadRig() {
     ui.loadMsg.textContent = `Diggin' him up… ${(e.loaded / 1048576).toFixed(1)} MB`;
   });
 
-  // Mixamo exports in centimeters; scale him to ~1.8 m and stand him on the ground.
-  const box = new THREE.Box3().setFromObject(fbx);
-  const h = box.getSize(new THREE.Vector3()).y || 1;
-  fbx.scale.multiplyScalar(1.8 / h);
-  box.setFromObject(fbx);
-  const c = box.getCenter(new THREE.Vector3());
-  fbx.position.set(fbx.position.x - c.x, fbx.position.y - box.min.y, fbx.position.z - c.z);
+  // Measure him from the raw bind-pose geometry. (Box3.setFromObject on skinned
+  // meshes reads bone matrices that aren't computed until the first render, so it
+  // returns an empty box and he'd come out ~16 m tall.)
+  const box = bindBox(fbx);
+  const h = box.max.y - box.min.y;
+  const k = h > 1e-6 ? 1.8 / h : 1;
+  fbx.scale.multiplyScalar(k);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  fbx.position.set(fbx.position.x - cx * k, fbx.position.y - box.min.y * k, fbx.position.z - cz * k);
+  sizeInfo = `raw height ${h.toFixed(2)} → scale ${k.toFixed(4)}`;
 
   const rim = { uRim: { value: 0.35 }, uRimColor: { value: stage.GHOST.clone() } };
   matReport.length = 0;
@@ -134,6 +137,18 @@ async function loadRig() {
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
   setBase(RIG, 0.3); // he waves until his idle loop arrives
   dressUp();
+}
+
+let sizeInfo = "";
+function bindBox(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), tmp = new THREE.Box3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.computeBoundingBox();
+    box.union(tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+  });
+  return box;
 }
 
 // Cowboy hat + bandana, built in code and pinned to his bones so they move with him.
@@ -532,7 +547,7 @@ if (/[?&]debug/.test(location.search)) {
       `state=${state} base=${base} awake=${awake}`,
       `clips: ${[...clips.keys()].join(", ")}`,
       `loading: ${[...loading].join(", ") || "-"}`,
-      `head bone: ${head?.name || "none"}`,
+      `head bone: ${head?.name || "none"}  ${sizeInfo}`,
       `actions:`, ...acts,
       `materials:`, ...matReport.slice(0, 12),
     ].join("\n");
