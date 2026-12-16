@@ -71,6 +71,8 @@ const url = (name) => FBX_BASE + FILES[name] + ".fbx";
 // the skeleton (set once from the rig's own clip), and x/z stay locked to his mark.
 let hipsRest = null, hipsFix = null;
 function prepClip(clip) {
+  // Shoulder joints are widened at load; don't let clips pull them back in.
+  clip.tracks = clip.tracks.filter((t) => !/(Left|Right)Arm\.position$/.test(t.name));
   for (const tr of clip.tracks) {
     if (!/Hips\.position$/.test(tr.name)) continue;
     const v = tr.values;
@@ -480,14 +482,23 @@ setInterval(idleTick, 1000);
 // This skeleton's wide pelvis and long arms make Mixamo's poses sink the hands
 // into his hips. After each animation frame, swing both upper arms outward
 // around his forward axis. ?arms=N overrides the angle in degrees.
-const ARM_DEG = Number(new URLSearchParams(location.search).get("arms")) || 9;
+const Q = new URLSearchParams(location.search);
+const ARM_DEG = Number(Q.get("arms")) || 6;
+// Mixamo's auto-rig put his shoulder joints inside the ribcage. Lengthen the
+// collarbone segment so the arms hinge from the outside of the ribs.
+// ?shoulder=N tunes it (1 = as rigged).
+const SHOULDER = Number(Q.get("shoulder")) || 1.35;
 let armL = null, armR = null;
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _fwd = new THREE.Vector3();
 function spreadArms() {
-  if (!armL) model.traverse((o) => {
-    if (/LeftArm$/.test(o.name)) armL = o;
-    if (/RightArm$/.test(o.name)) armR = o;
-  });
+  if (!armL) {
+    model.traverse((o) => {
+      if (/LeftArm$/.test(o.name)) armL = o;
+      if (/RightArm$/.test(o.name)) armR = o;
+    });
+    armL?.position.multiplyScalar(SHOULDER);
+    armR?.position.multiplyScalar(SHOULDER);
+  }
   _fwd.set(0, 0, 1).applyQuaternion(model.quaternion);
   for (const [bone, sign] of [[armL, 1], [armR, -1]]) {
     if (!bone?.parent) continue;
