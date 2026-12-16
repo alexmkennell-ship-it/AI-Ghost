@@ -66,12 +66,17 @@ function setState(s) {
 const loader = new FBXLoader();
 const url = (name) => FBX_BASE + FILES[name] + ".fbx";
 
+// Mixamo's moves assume his feet are at 0, but this rig's bind pose has its
+// origin at the top of the skull. hipsFix lines the clips' hip height up with
+// the skeleton (set once from the rig's own clip), and x/z stay locked to his mark.
+let hipsRest = null, hipsFix = null;
 function prepClip(clip) {
-  // Keep him on his mark: lock the hips' sideways/forward drift, keep the up-down bob.
   for (const tr of clip.tracks) {
     if (!/Hips\.position$/.test(tr.name)) continue;
-    const v = tr.values, x0 = v[0], z0 = v[2];
-    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+    const v = tr.values;
+    if (hipsFix === null) hipsFix = hipsRest ? hipsRest.y - v[1] : 0;
+    const x0 = hipsRest ? hipsRest.x : v[0], z0 = hipsRest ? hipsRest.z : v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 1] += hipsFix; v[i + 2] = z0; }
   }
   return clip;
 }
@@ -116,6 +121,7 @@ async function loadRig() {
   ghostRim(boneMat, rim);
   fbx.traverse((o) => {
     if (/Head$/.test(o.name) && !head) head = o;
+    if (/Hips$/.test(o.name) && !hipsRest) hipsRest = o.position.clone();
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
@@ -572,7 +578,7 @@ if (/[?&]debug/.test(location.search)) {
       `state=${state} base=${base} awake=${awake}`,
       `clips: ${[...clips.keys()].join(", ")}`,
       `loading: ${[...loading].join(", ") || "-"}`,
-      `head bone: ${head?.name || "none"}  ${sizeInfo}  normals fixed: ${fixedNormals}`,
+      `head bone: ${head?.name || "none"}  ${sizeInfo}  normals fixed: ${fixedNormals}  hipsFix ${hipsFix?.toFixed(2)}`,
       `actions:`, ...acts,
       `materials:`, ...matReport.slice(0, 12),
     ].join("\n");
