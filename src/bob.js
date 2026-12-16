@@ -163,7 +163,7 @@ function fixRig(root) {
   const meshes = [];
   root.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
   if (!meshes.length) return "no skin";
-  const bone = (n) => { let b = null; root.traverse((o) => { if (o.isBone && o.name.endsWith(n)) b = o; }); return b; };
+
   const V = () => new THREE.Vector3();
   const v = V(), d = V();
   let toShoulder = 0, rigid = 0;
@@ -186,7 +186,14 @@ function fixRig(root) {
   };
   // FBXLoader gives each extra skeleton its own clone of a shared joint (a child
   // bone with the same name). Treat clones as the joint they copy.
-  const real = (b) => (b?.parent?.isBone && b.parent.name === b.name ? b.parent : b);
+  // FBXLoader nests same-name copies of a shared joint, one per skeleton, several
+  // levels deep. Walk up to the outermost one, which is the joint in the hierarchy.
+  const real = (b) => { while (b?.parent?.isBone && b.parent.name === b.name) b = b.parent; return b; };
+  const bone = (n) => {
+    let b = null;
+    root.traverse((o) => { if (!b && o.isBone && o.name.endsWith(n)) b = o; });
+    return real(b);
+  };
   // Index of `target` in this mesh's skeleton, adding it if the mesh never had it.
   const boneIndex = (m, target) => {
     let i = m.skeleton.bones.findIndex((b) => real(b) === target);
