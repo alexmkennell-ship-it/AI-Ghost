@@ -127,14 +127,21 @@ async function speakNow(text, onStart, pending) {
 
 function browserVoice(text, onStart) {
   return new Promise((resolve) => {
-    if (!("speechSynthesis" in window)) { onStart?.(text); setTimeout(resolve, 600 + text.length * 55); return; }
+    let started = false, finished = false;
+    const est = 900 + text.length * 60; // rough speaking time
+    const begin = () => { if (started) return; started = true; fakeTalk++; onStart?.(text); };
+    const done = () => { if (finished) return; finished = true; if (started) fakeTalk = Math.max(0, fakeTalk - 1); resolve(); };
+    // If the browser voice never starts (iOS can silently refuse), still show the
+    // caption and move on so Bob never gets stuck "thinkin'".
+    setTimeout(() => { if (!started) { begin(); setTimeout(done, est); } }, 2500);
+    setTimeout(done, est + 8000);
+    if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     u.voice = voices.find((v) => /en-US/.test(v.lang) && /male|daniel|fred|alex|guy/i.test(v.name)) || voices.find((v) => /^en/.test(v.lang)) || null;
     u.pitch = 0.55;
     u.rate = 0.9;
-    u.onstart = () => { fakeTalk++; onStart?.(text); };
-    const done = () => { fakeTalk = Math.max(0, fakeTalk - 1); resolve(); };
+    u.onstart = begin;
     u.onend = done;
     u.onerror = done;
     speechSynthesis.speak(u);
