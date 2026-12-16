@@ -338,10 +338,10 @@ function outfit() {
     const L = side > 0 ? "Left" : "Right";
     const up = R(0.67 * side, -3.21, 0.08), knee = R(0.56 * side, -5.69, 0.02), ankle = R(0.48 * side, -7.77, -0.14);
     // jeans: thigh + shin (shin stops where the boot starts)
-    let t = tube(up.clone().add(R(0, 0.15, 0)), knee.clone().add(R(0, -0.08, 0)), 0.44, 0.33, denim);
+    let t = tube(up.clone().add(R(0, 0.15, 0)), knee.clone().add(R(0, -0.08, 0)), 0.4, 0.31, denim);
     pin(B[L + "UpLeg"], t.mesh, t.pos, t.q);
     const bootTop = knee.clone().lerp(ankle, 0.62);
-    t = tube(knee.clone().add(R(0, 0.1, 0)), bootTop.clone().add(R(0, -0.05, 0)), 0.33, 0.31, denim);
+    t = tube(knee.clone().add(R(0, 0.1, 0)), bootTop.clone().add(R(0, -0.05, 0)), 0.31, 0.3, denim);
     pin(B[L + "Leg"], t.mesh, t.pos, t.q);
     // boot shaft (rides the shin) with a darker cuff
     t = tube(bootTop, ankle.clone().add(R(0, -0.15, 0)), 0.34, 0.31, boot);
@@ -363,7 +363,7 @@ function outfit() {
 
   // jeans seat + belt + buckle (ride the hips)
   const hipsWear = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.8, 1.45, 24, 1, false), denim);
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.94, 1.45, 24, 1, false), denim);
   seat.scale.z = 0.66;
   seat.position.y = -0.22; // reaches down past the pelvis so no bone shows at the crotch
   const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 24, 1, true), belt);
