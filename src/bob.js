@@ -148,7 +148,7 @@ async function loadRig() {
   mixer = new THREE.AnimationMixer(model);
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
   setBase(RIG, 0.3); // he waves until his idle loop arrives
-  if (!/[?&]nohat/.test(location.search)) dressUp();
+  if (!/[?&]nohat/.test(location.search)) { outfit(); dressUp(); }
 }
 
 let sizeInfo = "", rigInfo = "";
@@ -294,6 +294,108 @@ function bindBox(root) {
   return box;
 }
 
+// ---------- outfit: jeans, boots, belt + holster, leather vest ----------
+// Rigid pieces built in his bind-pose ("raw") coordinates, measured from the
+// FBX skeleton, then pinned to the bone each one should ride on.
+function outfit() {
+  const B = {};
+  model.traverse((o) => {
+    if (!o.isBone) return;
+    const k = o.name.replace(/^mixamorig:?/, "");
+    if (!B[k]) B[k] = o; // first match is the real joint, not a loader copy
+  });
+  if (!B.Hips || !B.LeftUpLeg || !B.RightUpLeg) return;
+  model.updateMatrixWorld(true);
+  const R = (x, y, z) => new THREE.Vector3(x, y, z);
+  const qm = new THREE.Quaternion(), qb = new THREE.Quaternion();
+  // put obj (built in raw model space, at rawPos/rawQuat) onto bone
+  const pin = (bone, obj, rawPos, rawQuat = new THREE.Quaternion()) => {
+    if (!bone) return;
+    obj.position.copy(bone.worldToLocal(model.localToWorld(rawPos.clone())));
+    bone.getWorldQuaternion(qb);
+    model.getWorldQuaternion(qm);
+    obj.quaternion.copy(qb.invert().multiply(qm).multiply(rawQuat));
+    obj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    bone.add(obj);
+  };
+  const tube = (a, b, r0, r1, mat, seg = 16) => {
+    const len = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, seg, 1, false), mat);
+    const q = new THREE.Quaternion().setFromUnitVectors(R(0, 1, 0), b.clone().sub(a).normalize());
+    return { mesh: m, pos: a.clone().add(b).multiplyScalar(0.5), q };
+  };
+
+  const denim = new THREE.MeshStandardMaterial({ color: 0x34507a, roughness: 0.92 });
+  const boot = new THREE.MeshStandardMaterial({ color: 0x3d2516, roughness: 0.75 });
+  const vestLeather = new THREE.MeshStandardMaterial({ color: 0x6a4226, roughness: 0.8, side: THREE.DoubleSide });
+  const belt = new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 0.7 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
+  const holsterLeather = new THREE.MeshStandardMaterial({ color: 0x4a2c17, roughness: 0.75 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.6 });
+
+  // bind-pose joint positions (raw units; his right side is -x)
+  for (const side of [1, -1]) {
+    const L = side > 0 ? "Left" : "Right";
+    const up = R(0.67 * side, -3.21, 0.08), knee = R(0.56 * side, -5.69, 0.02), ankle = R(0.48 * side, -7.77, -0.14);
+    // jeans: thigh + shin (shin stops where the boot starts)
+    let t = tube(up.clone().add(R(0, 0.15, 0)), knee.clone().add(R(0, -0.08, 0)), 0.44, 0.33, denim);
+    pin(B[L + "UpLeg"], t.mesh, t.pos, t.q);
+    const bootTop = knee.clone().lerp(ankle, 0.62);
+    t = tube(knee.clone().add(R(0, 0.1, 0)), bootTop.clone().add(R(0, -0.05, 0)), 0.33, 0.31, denim);
+    pin(B[L + "Leg"], t.mesh, t.pos, t.q);
+    // boot shaft (rides the shin) with a darker cuff
+    t = tube(bootTop, ankle.clone().add(R(0, -0.15, 0)), 0.34, 0.31, boot);
+    pin(B[L + "Leg"], t.mesh, t.pos, t.q);
+    // boot foot (rides the foot): sole box + rounded toe + heel
+    const foot = new THREE.Group();
+    const vamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 1.0), boot);
+    vamp.position.set(0, 0.04, 0.05);
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), boot);
+    toe.scale.set(0.95, 0.62, 1.15);
+    toe.position.set(0, -0.02, 0.6);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 1.45), belt);
+    sole.position.set(0, -0.14, 0.2);
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.3), belt);
+    heel.position.set(0, -0.2, -0.38);
+    foot.add(vamp, toe, sole, heel);
+    pin(B[L + "Foot"], foot, R(0.46 * side, -7.96, 0.18));
+  }
+
+  // jeans seat + belt + buckle (ride the hips)
+  const hipsWear = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.95, 0.95, 24, 1, false), denim);
+  seat.scale.z = 0.62;
+  const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 24, 1, true), belt);
+  strap.scale.z = 0.64;
+  strap.position.y = 0.42;
+  strap.material = belt.clone();
+  strap.material.side = THREE.DoubleSide;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.05), brass);
+  buckle.position.set(0, 0.42, 0.89 * 0.64 + 0.02);
+  hipsWear.add(seat, strap, buckle);
+  // holster on his right hip (-x), hanging off the belt
+  const holster = new THREE.Group();
+  const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.16), holsterLeather);
+  pouch.position.y = -0.3;
+  const loop = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.2), holsterLeather);
+  loop.position.y = 0.05;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.34, 0.12), grip);
+  handle.position.set(0, 0.2, -0.04);
+  handle.rotation.x = -0.35;
+  holster.add(pouch, loop, handle);
+  holster.position.set(-0.98, 0.25, 0.08);
+  holster.rotation.z = 0.12;
+  hipsWear.add(holster);
+  pin(B.Hips, hipsWear, R(0, -3.03, 0.06));
+
+  // leather vest around the ribcage, open down the front so the ribs show
+  const open = 0.42; // half-angle of the front opening (radians)
+  const vestGeo = new THREE.CylinderGeometry(0.8, 0.84, 1.3, 32, 1, true, open, Math.PI * 2 - open * 2);
+  const vest = new THREE.Mesh(vestGeo, vestLeather);
+  vest.scale.z = 0.68;
+  pin(B.Spine2 || B.Spine1, vest, R(0, -1.62, 0.15));
+}
+
 // Cowboy hat + bandana, built in code and pinned to his bones so they move with him.
 function dressUp() {
   let top = null, neck = null;
@@ -352,7 +454,7 @@ function dressUp() {
       ball.position.set(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.02);
       star.add(ball);
     }
-    const world = model.localToWorld(new THREE.Vector3(0.3, -1.2, 0.62));
+    const world = model.localToWorld(new THREE.Vector3(0.52, -1.3, 0.6));
     star.position.copy(spine2.worldToLocal(world));
     const q = new THREE.Quaternion();
     spine2.getWorldQuaternion(q);
