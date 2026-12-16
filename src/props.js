@@ -60,12 +60,6 @@ function campfire(add, at) {
     g.add(f);
     flames.push(f);
   }
-  const glow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
-  );
-  glow.position.y = 0.2;
-  g.add(glow);
   const light = new THREE.PointLight(0xff8a3a, 3, 5, 1.6);
   light.position.y = 0.45;
   g.add(light);
@@ -88,7 +82,7 @@ function campfire(add, at) {
       f.rotation.z = Math.cos(t * 4 + seed) * 0.18;
       f.position.x = Math.cos(a) * r + Math.sin(t * 6 + seed) * 0.01;
     });
-    glow.scale.setScalar(1 + Math.sin(t * 9) * 0.08);
+
     light.intensity = 3 + Math.sin(t * 11) * 0.5 + Math.sin(t * 27) * 0.3;
     for (let i = 0; i < n; i++) {
       const life = (t * 0.45 + seed[i]) % 1;
@@ -126,12 +120,7 @@ function lanternPost(add, at) {
   glass.position.y = -0.25;
   const flame = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   flame.position.y = -0.25;
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
-  );
-  halo.position.y = -0.25;
-  lamp.add(flame, halo);
+  lamp.add(flame);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 6), iron);
   base.position.y = -0.33;
   for (let i = 0; i < 4; i++) {

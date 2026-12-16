@@ -11,7 +11,7 @@ const FILES = {
   "Waving": "bob", "Idle": "idle", "Breathing Idle": "breathing-idle", "Talking": "talking",
   "Laughing": "laughing", "Shrugging": "shrugging", "Shaking Head No": "shaking-head-no",
   "Annoyed Head Shake": "annoyed-head-shake", "Looking Around": "looking-around",
-  "Silly Dancing": "silly-dancing", "Sleeping Idle": "sleeping-idle", "Waking": "waking", "Scared": "scared",
+  "Silly Dancing": "silly-dancing", "Sleeping Idle": "sleeping-idle", "Waking": "waking", "Scared": "scared", "Walking": "walking",
 };
 const ANIMS = Object.keys(FILES);
 const IDLE = "Idle";
@@ -54,7 +54,7 @@ let lastInteraction = performance.now();
 let lastSkit = 0, lastShift = 0, lastStory = 0;
 let linesQueued = 0;
 
-const STATUS = { loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'" };
+const STATUS = { wandering: "Wanderin'", loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'" };
 function setState(s) {
   state = s;
   const shown = s === "idle" && ears?.on ? "listening" : s;
@@ -143,6 +143,7 @@ async function loadRig() {
   stage.fit(1.8);
 
   model = fbx;
+  home.copy(fbx.position);
   model.userData.rim = rim;
   mixer = new THREE.AnimationMixer(model);
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
@@ -151,6 +152,7 @@ async function loadRig() {
 }
 
 let sizeInfo = "", rigInfo = "";
+const home = new THREE.Vector3();
 
 // ---------- rig repair ----------
 // Mixamo auto-rigged this model with soft, blended weights, which is wrong for
@@ -544,6 +546,11 @@ async function hear(text, typed = false) {
   ui.you.classList.add("show");
   setTimeout(() => ui.you.classList.remove("show"), 4000);
 
+  if (wandering) {
+    recalled = true;
+    recall?.();
+    await wandering;
+  }
   const t = text.toLowerCase();
   if (state === "asleep") {
     if (!typed && !/\bbob\b/.test(t)) return; // he only stirs for his name
@@ -589,6 +596,73 @@ async function wake() {
   await say("Huh? Oh! Mornin', partner.");
 }
 
+// ---------- wandering ----------
+// Every so often when nobody's talking to him, Bob turns, strolls off the edge
+// of the screen, stays gone a little while, and moseys back. Talking to him
+// while he's gone calls him straight back.
+const WALK_SPEED = 1.05; // m/s, matched to the in-place Walking clip's stride
+const OFFSTAGE = 5; // far enough to clear any screen
+const walk = { x: 0, target: 0, yaw: 0, yawTarget: 0, active: false };
+let lastWander = performance.now(), wandering = null, recall = null, recalled = false;
+const RETURN_LINES = [
+  "Sorry, partner. Had to go check on the horses.",
+  "Back! Thought I heard a coyote out yonder.",
+  "Just stretchin' these old shins.",
+  "Miss me? Course you did.",
+];
+const sleepFor = (ms) => new Promise((r) => { if (recalled) return r(); const id = setTimeout(r, ms); recall = () => { clearTimeout(id); r(); }; });
+const until = (fn) => new Promise((r) => { const t = setInterval(() => { if (fn()) { clearInterval(t); r(); } }, 50); });
+
+async function turnTo(yaw) {
+  walk.yawTarget = yaw;
+  await until(() => Math.abs(walk.yaw - yaw) < 0.05);
+}
+async function walkTo(x) {
+  walk.target = x;
+  walk.active = true;
+  setBase("Walking", 0.4);
+  await until(() => Math.abs(walk.x - x) < 0.02);
+  walk.active = false;
+}
+
+function wander() {
+  if (wandering) return wandering;
+  lastWander = performance.now();
+  recalled = false;
+  wandering = (async () => {
+    setState("wandering");
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    await turnTo(dir * Math.PI / 2);
+    await walkTo(dir * OFFSTAGE);
+    setBase(IDLE, 0.3);
+    await sleepFor(6000 + Math.random() * 10000); // gone a spell (cut short if called)
+    recall = null;
+    const side = Math.random() < 0.5 ? dir : -dir; // may come back from the other side
+    walk.x = side * OFFSTAGE;
+    walk.yaw = -side * Math.PI / 2;
+    await turnTo(-side * Math.PI / 2);
+    await walkTo(0);
+    await turnTo(0);
+    setBase(IDLE, 0.5);
+    setState("idle");
+    lastInteraction = performance.now();
+    wandering = null;
+    if (awake && !recalled) say(RETURN_LINES[(Math.random() * RETURN_LINES.length) | 0]);
+  })();
+  return wandering;
+}
+
+function updateWalk(dt) {
+  if (!model) return;
+  walk.yaw += (walk.yawTarget - walk.yaw) * Math.min(1, dt * 5);
+  if (walk.active) {
+    const d = walk.target - walk.x, step = WALK_SPEED * dt;
+    walk.x += Math.abs(d) <= step ? d : Math.sign(d) * step;
+  }
+  model.position.x = home.x + walk.x;
+  model.rotation.y = walk.yaw;
+}
+
 // ---------- idle life ----------
 function idleTick() {
   if (!model || state !== "idle" || linesQueued > 0) return;
@@ -600,6 +674,8 @@ function idleTick() {
     const pick = IDLE_POOL.filter((n) => n !== base)[(Math.random() * (IDLE_POOL.length - 1)) | 0];
     if (pick && ensure(pick)) setBase(pick, 1.0);
   }
+  const canWander = quiet > 40000 && now - lastWander > 75000 && clips.has("Walking");
+  if (canWander && Math.random() < 0.04) { wander(); return; }
   if (!awake) return; // no talking before sound is unlocked
 
   if (quiet > 35000 && now - lastSkit > 70000 + Math.random() * 30000) {
@@ -651,8 +727,9 @@ function frame() {
   const t = clock.elapsedTime;
   const energy = voiceLevel();
   mixer?.update(dt);
+  updateWalk(dt);
 
-  if (head && state !== "asleep") {
+  if (head && state !== "asleep" && state !== "wandering") {
     // follow the visitor with his eyes(ockets); nod along when he talks
     const talking = state === "talking";
     const ty = talking ? 0 : stage.pointer.x * 0.45;
@@ -750,5 +827,10 @@ if (/[?&]debug/.test(location.search)) {
   }, 500);
 }
 
-window.bob = { play, gesture, say, clips, get state() { return state; } }; // console tinkering
+// ?wander sends him for a stroll as soon as his Walking move has loaded.
+if (/[?&]wander/.test(location.search)) {
+  const go = setInterval(() => { if (clips.has("Walking") && state === "idle") { clearInterval(go); setTimeout(wander, 2500); } }, 500);
+}
+
+window.bob = { wander, play, gesture, say, clips, get state() { return state; } }; // console tinkering
 boot();
