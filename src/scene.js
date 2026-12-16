@@ -110,7 +110,7 @@ export function createStage() {
     const portrait = window.innerWidth < window.innerHeight;
     // keep head-to-boots in view; pull back further on tall phone screens
     const vfov = THREE.MathUtils.degToRad(camera.fov);
-    frame.dist = (height * (portrait ? 2.0 : 1.35)) / 2 / Math.tan(vfov / 2);
+    frame.dist = (height * (portrait ? 1.75 : 1.3)) / 2 / Math.tan(vfov / 2);
   }
 
   function onResize() {

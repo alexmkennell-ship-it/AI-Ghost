@@ -214,7 +214,7 @@ function dressUp() {
   const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.515 * d, 0.525 * d, 0.1 * d, 40, 1, true), band);
   ribbon.position.y = 0.06 * d;
   hat.add(ribbon);
-  hat.position.copy(top.position).multiplyScalar(0.72);
+  hat.position.copy(top.position).multiplyScalar(0.6);
   hat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
   hat.rotateX(-0.12); // tipped back a touch
   hat.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.side = THREE.DoubleSide; } });
