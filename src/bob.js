@@ -483,11 +483,11 @@ setInterval(idleTick, 1000);
 // into his hips. After each animation frame, swing both upper arms outward
 // around his forward axis. ?arms=N overrides the angle in degrees.
 const Q = new URLSearchParams(location.search);
-const ARM_DEG = Number(Q.get("arms")) || 6;
+const ARM_DEG = Number(Q.get("arms")) || 4;
 // Mixamo's auto-rig put his shoulder joints inside the ribcage. Lengthen the
 // collarbone segment so the arms hinge from the outside of the ribs.
 // ?shoulder=N tunes it (1 = as rigged).
-const SHOULDER = Number(Q.get("shoulder")) || 1.35;
+const SHOULDER = Number(Q.get("shoulder")) || 1.65;
 let armL = null, armR = null;
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _fwd = new THREE.Vector3();
 function spreadArms() {
