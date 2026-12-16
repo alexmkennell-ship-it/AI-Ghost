@@ -18,8 +18,9 @@ export function addProps(scene) {
   add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
   add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
   const skull = add(cowSkull());
-  skull.position.set(0.55, 0, 0.7);
-  skull.rotation.y = -0.6;
+  skull.scale.setScalar(0.65);
+  skull.position.set(0.7, 0, 0.05);
+  skull.rotation.y = -1.15;
   ticks.push(tumbleweed(add));
 
   return (t, dt) => ticks.forEach((f) => f(t, dt));
@@ -45,16 +46,26 @@ function campfire(add, at) {
     g.add(log);
   }
   const flames = [];
-  const colors = [0xff5a1f, 0xff9a2e, 0xffd36b];
-  for (let i = 0; i < 3; i++) {
+  const colors = [0xff4a12, 0xff7a22, 0xffa83a, 0xffd36b];
+  for (let i = 0; i < 7; i++) {
+    const inner = i >= 4;
+    const h = inner ? 0.22 + Math.random() * 0.08 : 0.3 + Math.random() * 0.14;
     const f = new THREE.Mesh(
-      new THREE.ConeGeometry(0.13 - i * 0.03, 0.42 - i * 0.08, 10, 1, true),
-      new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
+      new THREE.ConeGeometry(inner ? 0.04 : 0.06, h, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: colors[inner ? 3 : i % 3], transparent: true, opacity: inner ? 0.7 : 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
     );
-    f.position.y = 0.25 - i * 0.02;
+    const a = (i / 7) * Math.PI * 2, r = inner ? 0.02 : 0.07;
+    f.position.set(Math.cos(a) * r, 0.12 + h / 2, Math.sin(a) * r);
+    f.userData = { h, a, r, seed: Math.random() * 10 };
     g.add(f);
     flames.push(f);
   }
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  );
+  glow.position.y = 0.2;
+  g.add(glow);
   const light = new THREE.PointLight(0xff8a3a, 3, 5, 1.6);
   light.position.y = 0.45;
   g.add(light);
@@ -68,11 +79,16 @@ function campfire(add, at) {
   add(g);
 
   return (t) => {
-    flames.forEach((f, i) => {
-      const k = 1 + Math.sin(t * (9 + i * 3) + i) * 0.12 + Math.sin(t * 23 + i * 2) * 0.06;
-      f.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k));
-      f.rotation.y = t * (0.8 + i * 0.4);
+    flames.forEach((f) => {
+      const { h, a, r, seed } = f.userData;
+      const k = 0.75 + 0.35 * Math.abs(Math.sin(t * 7 + seed)) + Math.sin(t * 19 + seed * 3) * 0.08;
+      f.scale.set(1, k, 1);
+      f.position.y = 0.12 + (h * k) / 2;
+      f.rotation.x = Math.sin(t * 5 + seed) * 0.18;
+      f.rotation.z = Math.cos(t * 4 + seed) * 0.18;
+      f.position.x = Math.cos(a) * r + Math.sin(t * 6 + seed) * 0.01;
     });
+    glow.scale.setScalar(1 + Math.sin(t * 9) * 0.08);
     light.intensity = 3 + Math.sin(t * 11) * 0.5 + Math.sin(t * 27) * 0.3;
     for (let i = 0; i < n; i++) {
       const life = (t * 0.45 + seed[i]) % 1;
@@ -105,9 +121,17 @@ function lanternPost(add, at) {
   cap.position.y = -0.15;
   const glass = new THREE.Mesh(
     new THREE.CylinderGeometry(0.055, 0.055, 0.14, 12),
-    new THREE.MeshBasicMaterial({ color: 0xffc070, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false })
   );
   glass.position.y = -0.25;
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  flame.position.y = -0.25;
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  );
+  halo.position.y = -0.25;
+  lamp.add(flame, halo);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 6), iron);
   base.position.y = -0.33;
   for (let i = 0; i < 4; i++) {
@@ -117,7 +141,7 @@ function lanternPost(add, at) {
     lamp.add(bar);
   }
   lamp.add(chain, cap, glass, base);
-  const light = new THREE.PointLight(0xffb066, 1.4, 4, 1.8);
+  const light = new THREE.PointLight(0xffb066, 2.2, 4.5, 1.6);
   light.position.y = -0.25;
   lamp.add(light);
   g.add(lamp);
@@ -125,7 +149,7 @@ function lanternPost(add, at) {
 
   return (t) => {
     lamp.rotation.z = Math.sin(t * 1.3) * 0.05; // sways in the breeze
-    light.intensity = 1.4 + Math.sin(t * 13) * 0.08;
+    light.intensity = 2.2 + Math.sin(t * 13) * 0.12;
   };
 }
 
@@ -164,13 +188,16 @@ function cowSkull() {
   const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.16, 12), mat);
   snout.rotation.x = Math.PI / 2;
   snout.position.set(0, 0.05, 0.15);
-  g.add(head, snout);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), mat);
+  tip.position.set(0, 0.05, 0.23);
+  tip.scale.set(1, 0.8, 0.7);
+  g.add(head, snout, tip);
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), dark);
     eye.position.set(s * 0.055, 0.1, 0.07);
-    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 16, Math.PI * 0.6), mat);
-    horn.position.set(s * 0.08, 0.1, -0.02);
-    horn.rotation.set(0, s > 0 ? 0 : Math.PI, -0.2);
+    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.013, 6, 16, Math.PI * 0.5), mat);
+    horn.position.set(s * 0.08, 0.02, -0.05);
+    horn.rotation.set(Math.PI / 2 - 0.25, 0, s > 0 ? -0.1 : Math.PI + 0.1);
     g.add(eye, horn);
   }
   return g;
