@@ -329,7 +329,7 @@ function outfit() {
   const boot = new THREE.MeshStandardMaterial({ color: 0x3d2516, roughness: 0.75 });
   const vestLeather = new THREE.MeshStandardMaterial({ color: 0x6a4226, roughness: 0.8, side: THREE.DoubleSide });
   const belt = new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 0.7 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.5, roughness: 0.35, emissive: 0x2a1600 });
   const holsterLeather = new THREE.MeshStandardMaterial({ color: 0x4a2c17, roughness: 0.75 });
   const grip = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.6 });
 
@@ -363,8 +363,9 @@ function outfit() {
 
   // jeans seat + belt + buckle (ride the hips)
   const hipsWear = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.95, 0.95, 24, 1, false), denim);
-  seat.scale.z = 0.62;
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.8, 1.45, 24, 1, false), denim);
+  seat.scale.z = 0.66;
+  seat.position.y = -0.22; // reaches down past the pelvis so no bone shows at the crotch
   const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 24, 1, true), belt);
   strap.scale.z = 0.64;
   strap.position.y = 0.42;
