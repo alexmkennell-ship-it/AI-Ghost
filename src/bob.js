@@ -11,7 +11,7 @@ const FILES = {
   "Waving": "bob", "Idle": "idle", "Breathing Idle": "breathing-idle", "Talking": "talking",
   "Laughing": "laughing", "Shrugging": "shrugging", "Shaking Head No": "shaking-head-no",
   "Annoyed Head Shake": "annoyed-head-shake", "Looking Around": "looking-around",
-  "Silly Dancing": "silly-dancing", "Sleeping Idle": "sleeping-idle", "Waking": "waking", "Scared": "scared", "Walking": "walking",
+  "Silly Dancing": "silly-dancing", "Sleeping Idle": "sleeping-idle", "Waking": "waking", "Scared": "scared", "Walking": "walking", "Sitting": "sitting",
 };
 const ANIMS = Object.keys(FILES);
 const IDLE = "Idle";
@@ -514,6 +514,7 @@ let gestureLoop = 0;
 function say(text) {
   linesQueued++;
   return speak(text, () => {
+    sitting = false;
     setState("talking");
     ears?.pause(true);
     caption(text);
@@ -627,6 +628,7 @@ async function walkTo(x) {
 
 function wander() {
   if (wandering) return wandering;
+  if (sitting) return; // he'll go for a stroll another time
   lastWander = performance.now();
   recalled = false;
   wandering = (async () => {
@@ -663,12 +665,38 @@ function updateWalk(dt) {
   model.rotation.y = walk.yaw;
 }
 
+// ---------- sitting ----------
+// Now and then he plops down on the hay bale behind him for a spell. Talking
+// to him (or him starting to talk) stands him back up.
+let sitting = false, sitUntil = 0, lastSit = performance.now();
+function sit(ms = 20000 + Math.random() * 25000) {
+  if (!clips.has("Sitting") || wandering) return;
+  sitting = true;
+  sitUntil = performance.now() + ms;
+  lastSit = performance.now();
+  setBase("Sitting", 1.4);
+}
+function standUp() {
+  if (!sitting) return;
+  sitting = false;
+  lastSit = performance.now();
+  if (state === "idle") setBase(IDLE, 1.1);
+}
+
 // ---------- idle life ----------
 function idleTick() {
   if (!model || state !== "idle" || linesQueued > 0) return;
   const now = performance.now();
   const quiet = now - lastInteraction;
 
+  if (sitting) {
+    if (now > sitUntil) standUp();
+    return;
+  }
+  if (quiet > 25000 && now - lastSit > 60000 && clips.has("Sitting") && Math.random() < 0.05) {
+    sit();
+    return;
+  }
   if (quiet > 12000 && now - lastShift > 18000) {
     lastShift = now;
     const pick = IDLE_POOL.filter((n) => n !== base)[(Math.random() * (IDLE_POOL.length - 1)) | 0];
@@ -827,6 +855,10 @@ if (/[?&]debug/.test(location.search)) {
   }, 500);
 }
 
+// ?sit sits him on the bale as soon as the pose has loaded.
+if (/[?&]sit/.test(location.search)) {
+  const go = setInterval(() => { if (clips.has("Sitting") && state === "idle") { clearInterval(go); setTimeout(() => sit(600000), 2000); } }, 500);
+}
 // ?wander sends him for a stroll as soon as his Walking move has loaded.
 if (/[?&]wander/.test(location.search)) {
   const go = setInterval(() => { if (clips.has("Walking") && state === "idle") { clearInterval(go); setTimeout(wander, 2500); } }, 500);
