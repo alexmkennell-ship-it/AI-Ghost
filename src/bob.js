@@ -184,6 +184,18 @@ function fixRig(root) {
     for (const [b, x] of w) { tot += x; if (x > best) { best = x; dom = b; } }
     return { dom, share: tot ? best / tot : 0, centroid: c };
   };
+  // FBXLoader gives each extra skeleton its own clone of a shared joint (a child
+  // bone with the same name). Treat clones as the joint they copy.
+  const real = (b) => (b?.parent?.isBone && b.parent.name === b.name ? b.parent : b);
+  // Index of `target` in this mesh's skeleton, adding it if the mesh never had it.
+  const boneIndex = (m, target) => {
+    let i = m.skeleton.bones.findIndex((b) => real(b) === target);
+    if (i >= 0) return i;
+    const bones = [...m.skeleton.bones, target];
+    const inv = [...m.skeleton.boneInverses, target.matrixWorld.clone().invert()];
+    m.bind(new THREE.Skeleton(bones, inv), m.bindMatrix);
+    return bones.length - 1;
+  };
   const rebind = (m, bi) => {
     const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
     for (let i = 0; i < si.count; i++) { si.setXYZW(i, bi, 0, 0, 0); sw.setXYZW(i, 1, 0, 0, 0); }
@@ -199,9 +211,9 @@ function fixRig(root) {
     let humerus = null;
     for (const m of meshes) {
       const bones = m.skeleton.bones, st = stats(m);
-      if (bones[st.dom] !== arm) continue;
+      if (real(bones[st.dom]) !== arm) continue;
       const t = d.copy(st.centroid).sub(A).dot(dir) / len;
-      if (t < 0.3) { rebind(m, bones.indexOf(sh)); toShoulder++; } // blade / collarbone
+      if (t < 0.3) { rebind(m, boneIndex(m, sh)); toShoulder++; } // blade / collarbone
       else if (!humerus || m.geometry.attributes.position.count > humerus.geometry.attributes.position.count) humerus = m;
     }
     if (!humerus) continue;
@@ -226,8 +238,7 @@ function fixRig(root) {
     // Keep everything bound to the arm exactly where it was: inv' = W'^-1 * W * inv
     const fix = arm.matrixWorld.clone().invert().multiply(W);
     for (const sk of new Set(meshes.map((m) => m.skeleton))) {
-      const i = sk.bones.indexOf(arm);
-      if (i >= 0) sk.boneInverses[i].premultiply(fix);
+      sk.bones.forEach((b, i) => { if (real(b) === arm) sk.boneInverses[i].premultiply(fix); });
     }
     moved.push(`${side[0]}${A.distanceTo(P).toFixed(2)}`);
   }
