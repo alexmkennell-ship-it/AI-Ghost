@@ -331,6 +331,35 @@ function dressUp() {
   hat.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.side = THREE.DoubleSide; } });
   head.add(hat);
 
+  // Sheriff's star pinned to the left side of his ribcage. The spot comes from
+  // the ribcage's measured bind-pose bounds (front at z≈0.62 raw units).
+  let spine2 = null;
+  model.traverse((o) => { if (!spine2 && o.isBone && /Spine2$/.test(o.name)) spine2 = o; });
+  if (spine2) {
+    model.updateMatrixWorld(true);
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 0.055 : 0.13, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      i ? shape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.85, roughness: 0.3, emissive: 0x3a2400, emissiveIntensity: 0.3 });
+    const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }), gold);
+    for (let i = 0; i < 5; i++) { // little ball on each point
+      const a = (i / 5) * Math.PI * 2 + Math.PI / 2;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), gold);
+      ball.position.set(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.02);
+      star.add(ball);
+    }
+    const world = model.localToWorld(new THREE.Vector3(0.3, -1.2, 0.62));
+    star.position.copy(spine2.worldToLocal(world));
+    const q = new THREE.Quaternion();
+    spine2.getWorldQuaternion(q);
+    star.quaternion.copy(q.invert().multiply(model.quaternion));
+    star.rotateZ(0.15);
+    star.castShadow = true;
+    spine2.add(star);
+  }
+
   if (neck) {
     const red = new THREE.MeshStandardMaterial({ color: 0x9c2a22, roughness: 0.85, side: THREE.DoubleSide });
     const kerchief = new THREE.Group();

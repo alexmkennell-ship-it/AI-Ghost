@@ -4,6 +4,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { addProps } from "./props.js";
 
 const GHOST = new THREE.Color(0x9dffd8);
 
@@ -89,6 +90,7 @@ export function createStage() {
   scene.add(stars());
   const dust = dustMotes();
   scene.add(dust);
+  const propsTick = /[?&]noprops/.test(location.search) ? () => {} : addProps(scene);
 
   // ---------- post ----------
   const composer = new EffectComposer(renderer);
@@ -142,6 +144,7 @@ export function createStage() {
     pool.material.opacity = 0.16 + energy * 0.6;
     lantern.intensity = 30 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
     dust.userData.tick(t);
+    propsTick(t, dt);
     composer.render(dt);
   }
 
