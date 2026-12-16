@@ -71,8 +71,8 @@ const url = (name) => FBX_BASE + FILES[name] + ".fbx";
 // the skeleton (set once from the rig's own clip), and x/z stay locked to his mark.
 let hipsRest = null, hipsFix = null;
 function prepClip(clip) {
-  // Shoulder joints are widened at load; don't let clips pull them back in.
-  clip.tracks = clip.tracks.filter((t) => !/(Left|Right)Arm\.position$/.test(t.name));
+  // Joint positions come from the (repaired) rig; clips only get to move the hips.
+  clip.tracks = clip.tracks.filter((t) => !/\.position$/.test(t.name) || /Hips\.position$/.test(t.name));
   for (const tr of clip.tracks) {
     if (!/Hips\.position$/.test(tr.name)) continue;
     const v = tr.values;
@@ -105,6 +105,8 @@ async function loadRig() {
     if (e.total) ui.bar.style.width = Math.round((e.loaded / e.total) * 100) + "%";
     ui.loadMsg.textContent = `Diggin' him up… ${(e.loaded / 1048576).toFixed(1)} MB`;
   });
+
+  rigInfo = fixRig(fbx);
 
   // Measure him from the raw bind-pose geometry. (Box3.setFromObject on skinned
   // meshes reads bone matrices that aren't computed until the first render, so it
@@ -148,7 +150,96 @@ async function loadRig() {
   if (!/[?&]nohat/.test(location.search)) dressUp();
 }
 
-let sizeInfo = "";
+let sizeInfo = "", rigInfo = "";
+
+// ---------- rig repair ----------
+// Mixamo auto-rigged this model with soft, blended weights, which is wrong for
+// a skeleton made of rigid bones: shoulder blades were glued to the upper arm,
+// collarbones were smeared across three joints, and the shoulder pivot sat
+// inside the ribcage. Done once on load, in bind pose, before any scaling.
+function fixRig(root) {
+  if (/[?&]rawrig/.test(location.search)) return "raw rig";
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
+  if (!meshes.length) return "no skin";
+  const bone = (n) => { let b = null; root.traverse((o) => { if (o.isBone && o.name.endsWith(n)) b = o; }); return b; };
+  const V = () => new THREE.Vector3();
+  const v = V(), d = V();
+  let toShoulder = 0, rigid = 0;
+  const moved = [];
+
+  const stats = (m) => {
+    const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, pos = m.geometry.attributes.position;
+    const w = new Map(), c = V();
+    for (let i = 0; i < si.count; i++) {
+      for (let k = 0; k < 4; k++) {
+        const x = sw.getComponent(i, k);
+        if (x > 0) { const b = si.getComponent(i, k); w.set(b, (w.get(b) || 0) + x); }
+      }
+      c.add(v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix));
+    }
+    c.divideScalar(pos.count);
+    let dom = -1, best = 0, tot = 0;
+    for (const [b, x] of w) { tot += x; if (x > best) { best = x; dom = b; } }
+    return { dom, share: tot ? best / tot : 0, centroid: c };
+  };
+  const rebind = (m, bi) => {
+    const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+    for (let i = 0; i < si.count; i++) { si.setXYZW(i, bi, 0, 0, 0); sw.setXYZW(i, 1, 0, 0, 0); }
+    si.needsUpdate = sw.needsUpdate = true;
+    m.userData.fixed = true;
+  };
+
+  for (const side of ["Left", "Right"]) {
+    const sh = bone(side + "Shoulder"), arm = bone(side + "Arm"), fore = bone(side + "ForeArm");
+    if (!sh || !arm || !fore) continue;
+    const A = arm.getWorldPosition(V()), F = fore.getWorldPosition(V());
+    const len = A.distanceTo(F), dir = F.clone().sub(A).normalize();
+    let humerus = null;
+    for (const m of meshes) {
+      const bones = m.skeleton.bones, st = stats(m);
+      if (bones[st.dom] !== arm) continue;
+      const t = d.copy(st.centroid).sub(A).dot(dir) / len;
+      if (t < 0.3) { rebind(m, bones.indexOf(sh)); toShoulder++; } // blade / collarbone
+      else if (!humerus || m.geometry.attributes.position.count > humerus.geometry.attributes.position.count) humerus = m;
+    }
+    if (!humerus) continue;
+    // New shoulder pivot: just inside the top of the humerus head.
+    const pos = humerus.geometry.attributes.position, c = V();
+    let sMin = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(humerus.bindMatrix);
+      c.add(v);
+      sMin = Math.min(sMin, d.copy(v).sub(A).dot(dir));
+    }
+    c.divideScalar(pos.count);
+    const sC = d.copy(c).sub(A).dot(dir);
+    const P = c.clone().addScaledVector(dir, sMin - sC + 0.06 * len);
+
+    const W = arm.matrixWorld.clone();
+    const Fw = F.clone();
+    arm.position.copy(arm.parent.worldToLocal(P.clone()));
+    arm.updateMatrixWorld(true);
+    fore.position.copy(arm.worldToLocal(Fw));
+    root.updateMatrixWorld(true);
+    // Keep everything bound to the arm exactly where it was: inv' = W'^-1 * W * inv
+    const fix = arm.matrixWorld.clone().invert().multiply(W);
+    for (const sk of new Set(meshes.map((m) => m.skeleton))) {
+      const i = sk.bones.indexOf(arm);
+      if (i >= 0) sk.boneInverses[i].premultiply(fix);
+    }
+    moved.push(`${side[0]}${A.distanceTo(P).toFixed(2)}`);
+  }
+
+  // Every other piece that mostly follows one joint becomes rigid on it.
+  for (const m of meshes) {
+    if (m.userData.fixed) continue;
+    const st = stats(m);
+    if (st.share > 0.6) { rebind(m, st.dom); rigid++; }
+  }
+  return `rig: ${toShoulder} to shoulder, ${rigid} rigid, pivot moved ${moved.join(" ")}`;
+}
 let fixedNormals = 0;
 // Some imported bone pieces carry zero-length or NaN normals. Lighting those
 // pixels yields NaN, and the bloom pass smears NaN into big black blocks.
@@ -483,22 +574,15 @@ setInterval(idleTick, 1000);
 // into his hips. After each animation frame, swing both upper arms outward
 // around his forward axis. ?arms=N overrides the angle in degrees.
 const Q = new URLSearchParams(location.search);
-const ARM_DEG = Number(Q.get("arms")) || 4;
-// Mixamo's auto-rig put his shoulder joints inside the ribcage. Lengthen the
-// collarbone segment so the arms hinge from the outside of the ribs.
-// ?shoulder=N tunes it (1 = as rigged).
-const SHOULDER = Number(Q.get("shoulder")) || 1.65;
+const ARM_DEG = Number(Q.get("arms")) || 0;
 let armL = null, armR = null;
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _fwd = new THREE.Vector3();
 function spreadArms() {
-  if (!armL) {
-    model.traverse((o) => {
-      if (/LeftArm$/.test(o.name)) armL = o;
-      if (/RightArm$/.test(o.name)) armR = o;
-    });
-    armL?.position.multiplyScalar(SHOULDER);
-    armR?.position.multiplyScalar(SHOULDER);
-  }
+  if (!ARM_DEG) return;
+  if (!armL) model.traverse((o) => {
+    if (/LeftArm$/.test(o.name)) armL = o;
+    if (/RightArm$/.test(o.name)) armR = o;
+  });
   _fwd.set(0, 0, 1).applyQuaternion(model.quaternion);
   for (const [bone, sign] of [[armL, 1], [armR, -1]]) {
     if (!bone?.parent) continue;
@@ -612,7 +696,7 @@ if (/[?&]debug/.test(location.search)) {
       `state=${state} base=${base} awake=${awake}`,
       `clips: ${[...clips.keys()].join(", ")}`,
       `loading: ${[...loading].join(", ") || "-"}`,
-      `head bone: ${head?.name || "none"}  ${sizeInfo}  normals fixed: ${fixedNormals}  hipsFix ${hipsFix?.toFixed(2)}`,
+      `head bone: ${head?.name || "none"}  ${sizeInfo}  ${rigInfo}  normals fixed: ${fixedNormals}  hipsFix ${hipsFix?.toFixed(2)}`,
       `actions:`, ...acts,
       `materials:`, ...matReport.slice(0, 12),
     ].join("\n");
