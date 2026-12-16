@@ -4,21 +4,24 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createStage } from "./scene.js";
 import { unlockAudio, voiceLevel, ask, speak, createEars } from "./voice.js";
 
-const FBX_BASE = "https://pub-30bcc0b2a7044074a19efdef19f69857.r2.dev/models/";
-const RIG = "Neutral Idle";
-const ANIMS = [
-  "Neutral Idle", "Breathing Idle", "Idle", "Bored", "Looking Around", "Lying Down",
-  "Sleeping Idle", "Sleeping Idle (1)", "Waking", "Silly Dancing", "Walkingsneakily",
-  "Walking", "Walkinglikezombie", "Stop Walking", "Waving", "Shaking Head No",
-  "Shrugging", "Talking", "Laughing", "Defeated", "Sad Idle", "Yelling Out",
-];
-const IDLE_POOL = ["Neutral Idle", "Breathing Idle", "Idle", "Looking Around", "Bored"];
+// Models live in the repo (./models), so they load from the same site as the page.
+const FBX_BASE = new URL("../models/", import.meta.url).href;
+const RIG = "Waving"; // rig file: skeleton + bones mesh, with the wave baked in
+const FILES = {
+  "Waving": "bob", "Idle": "idle", "Breathing Idle": "breathing-idle", "Talking": "talking",
+  "Laughing": "laughing", "Shrugging": "shrugging", "Shaking Head No": "shaking-head-no",
+  "Annoyed Head Shake": "annoyed-head-shake", "Looking Around": "looking-around",
+  "Silly Dancing": "silly-dancing", "Sleeping Idle": "sleeping-idle", "Waking": "waking", "Scared": "scared",
+};
+const ANIMS = Object.keys(FILES);
+const IDLE = "Idle";
+const IDLE_POOL = ["Idle", "Breathing Idle", "Looking Around"];
 const SKITS = [
   { anim: "Silly Dancing", lines: ["Watch these bones boogie!", "Dust off them boots, partner!"] },
   { anim: "Waving", lines: ["Howdy there! Don't be shy.", "Over here, partner!"] },
   { anim: "Laughing", lines: ["Heh-heh! Just remembered a good one.", "Ha! That tickles my funny bone."] },
   { anim: "Looking Around", lines: ["Where'd everybody go?", "Quiet as a church mouse out here."] },
-  { anim: "Walkinglikezombie", lines: ["Brains! …Kiddin', just stretchin' the joints.", "Ooh, these knees creak somethin' fierce."] },
+  { anim: "Scared", lines: ["Whoa! Thought I saw a live one!", "Yikes! Who's sneakin' up on ol' Bob?"] },
   { anim: "Shrugging", lines: ["Could go either way, I reckon.", "Don't ask me, I'm just a pile o' bones."] },
 ];
 const STORIES = [
@@ -61,7 +64,7 @@ function setState(s) {
 
 // ---------- loading ----------
 const loader = new FBXLoader();
-const url = (name) => FBX_BASE + encodeURIComponent(name) + ".fbx";
+const url = (name) => FBX_BASE + FILES[name] + ".fbx";
 
 function prepClip(clip) {
   // Keep him on his mark: lock the hips' sideways/forward drift, keep the up-down bob.
@@ -78,7 +81,11 @@ async function loadClip(name) {
   try {
     const fbx = await loader.loadAsync(url(name));
     const clip = fbx.animations?.[0];
-    if (clip) { clip.name = name; clips.set(name, prepClip(clip)); }
+    if (clip) {
+      clip.name = name;
+      clips.set(name, prepClip(clip));
+      if (name === IDLE && base === RIG && state === "idle") setBase(IDLE, 0.8);
+    }
     return clip || null;
   } catch (e) {
     console.warn("Missing animation:", name, e);
@@ -102,12 +109,15 @@ async function loadRig() {
 
   const rim = { uRim: { value: 0.35 }, uRimColor: { value: stage.GHOST.clone() } };
   matReport.length = 0;
+  const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.62, metalness: 0, emissive: 0x9dffd8, emissiveIntensity: 0.025 });
+  ghostRim(boneMat, rim);
   fbx.traverse((o) => {
     if (/Head$/.test(o.name) && !head) head = o;
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
     const conv = (m) => {
+      if (!m.map) return boneMat; // one shared material for all 244 untextured bone pieces
       const nm = toStandard(m, o.geometry);
       matReport.push(`${o.name.slice(0, 18)} | ${m.type} #${m.color?.getHexString()} map:${m.map ? "y" : "n"}`);
       ghostRim(nm, rim);
@@ -122,7 +132,62 @@ async function loadRig() {
   model.userData.rim = rim;
   mixer = new THREE.AnimationMixer(model);
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
-  setBase(RIG, 0.3);
+  setBase(RIG, 0.3); // he waves until his idle loop arrives
+  dressUp();
+}
+
+// Cowboy hat + bandana, built in code and pinned to his bones so they move with him.
+function dressUp() {
+  let top = null, neck = null;
+  model.traverse((o) => {
+    if (/HeadTop_End$/.test(o.name)) top = o;
+    if (/Neck$/.test(o.name)) neck = o;
+  });
+  if (!head || !top) return;
+  const d = top.position.length(); // skull height, in the rig's own units
+  const up = top.position.clone().normalize();
+
+  const felt = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.9 });
+  const band = new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.7 });
+  const hat = new THREE.Group();
+  // crown: lathe profile with a slight pinch at the top
+  const crown = new THREE.LatheGeometry([
+    new THREE.Vector2(0.001, 0.5), new THREE.Vector2(0.3, 0.52), new THREE.Vector2(0.44, 0.46),
+    new THREE.Vector2(0.5, 0.3), new THREE.Vector2(0.52, 0.0),
+  ].map((v) => v.multiplyScalar(d)), 40);
+  hat.add(new THREE.Mesh(crown, felt));
+  // brim: wide ring that curls up at the sides
+  const brimGeo = new THREE.CylinderGeometry(1.05 * d, 1.05 * d, 0.035 * d, 64, 1, false);
+  const pos = brimGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const side = Math.abs(x) / (1.05 * d);
+    pos.setY(i, pos.getY(i) + Math.pow(side, 3) * 0.22 * d - Math.pow(Math.max(0, z / (1.05 * d)), 2) * 0.04 * d);
+  }
+  brimGeo.computeVertexNormals();
+  hat.add(new THREE.Mesh(brimGeo, felt));
+  const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.515 * d, 0.525 * d, 0.1 * d, 40, 1, true), band);
+  ribbon.position.y = 0.06 * d;
+  hat.add(ribbon);
+  hat.position.copy(top.position).multiplyScalar(0.72);
+  hat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  hat.rotateX(-0.12); // tipped back a touch
+  hat.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.side = THREE.DoubleSide; } });
+  head.add(hat);
+
+  if (neck) {
+    const red = new THREE.MeshStandardMaterial({ color: 0x9c2a22, roughness: 0.85, side: THREE.DoubleSide });
+    const kerchief = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * d, 0.36 * d, 0.22 * d, 28, 1, true), red);
+    kerchief.add(ring);
+    const flap = new THREE.Mesh(new THREE.ConeGeometry(0.26 * d, 0.42 * d, 3, 1), red);
+    flap.scale.z = 0.25;
+    flap.rotation.x = Math.PI; // point down
+    flap.position.set(0, -0.2 * d, 0.3 * d);
+    kerchief.add(flap);
+    kerchief.position.copy(head.position).multiplyScalar(0.55);
+    neck.add(kerchief);
+  }
 }
 
 // The FBX ships Phong materials whose diffuse comes through black, so rebuild
@@ -173,10 +238,9 @@ function ghostRim(mat, uniforms) {
   mat.needsUpdate = true;
 }
 
-// Every FBX on R2 carries the full mesh + textures (~57 MB each), so only the
-// moves he needs right away are fetched up front. The rest load the first time
-// he reaches for them, one at a time.
-const PREFETCH = ["Talking", "Breathing Idle", "Waving"];
+// Moves stream in after the rig, one at a time; anything not loaded yet is
+// simply skipped until it arrives.
+const PREFETCH = ANIMS; // each move is well under 1 MB, so grab them all
 const loading = new Set();
 let fetchChain = Promise.resolve();
 function ensure(name) {
@@ -218,7 +282,7 @@ function play(name, { once = false, fade = 0.45 } = {}) {
 }
 
 function setBase(name, fade = 0.6) {
-  if (!ensure(name)) name = clips.has("Neutral Idle") ? "Neutral Idle" : RIG;
+  if (!ensure(name)) name = clips.has(IDLE) ? IDLE : RIG;
   base = name;
   return play(name, { fade });
 }
@@ -237,6 +301,8 @@ function moodFor(text) {
   if (/\b(ha|haha|hah|heh|hee)\b|funny|😂/.test(t)) return "Laughing";
   if (/^(howdy|hello|hey|well hey|so long|see ya|bye)\b/.test(t)) return "Waving";
   if (/^(no|nope|nah|not)\b/.test(t)) return "Shaking Head No";
+  if (/\b(ugh|come on|for cryin'|dadgum|dang it)\b/.test(t)) return "Annoyed Head Shake";
+  if (/\b(yikes|whoa|spooky|scared|ghost)\b/.test(t)) return "Scared";
   if (/\b(reckon|maybe|dunno|not sure|guess|beats me)\b/.test(t)) return "Shrugging";
   if (/!$/.test(t) && t.split(/\s+/).length < 7) return "Yelling Out";
   return null;
@@ -277,7 +343,7 @@ function say(text) {
     lastInteraction = performance.now();
     if (state === "talking") {
       setState("idle");
-      setBase("Neutral Idle");
+      setBase(IDLE);
     }
     ears?.pause(false);
   });
@@ -325,7 +391,7 @@ async function sleep() {
   if (state === "asleep") return;
   await say("Reckon I'll catch me a bone nap…");
   setState("asleep");
-  setBase(clips.has("Sleeping Idle") ? "Sleeping Idle" : "Lying Down", 1.2);
+  setBase("Sleeping Idle", 1.2);
   caption("Zzz…");
   hideCaption(4000);
 }
@@ -333,7 +399,7 @@ async function sleep() {
 async function wake() {
   setState("idle");
   await gesture("Waking");
-  setBase("Neutral Idle");
+  setBase(IDLE);
   await say("Huh? Oh! Mornin', partner.");
 }
 
