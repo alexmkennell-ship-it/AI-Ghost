@@ -115,9 +115,9 @@ async function loadRig() {
   fbx.position.set(fbx.position.x - cx * k, fbx.position.y - box.min.y * k, fbx.position.z - cz * k);
   sizeInfo = `raw height ${h.toFixed(2)} → scale ${k.toFixed(4)}`;
 
-  const rim = { uRim: { value: 0.35 }, uRimColor: { value: stage.GHOST.clone() } };
+  const rim = { uRim: { value: 0.2 }, uRimColor: { value: stage.GHOST.clone() } };
   matReport.length = 0;
-  const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.62, metalness: 0, emissive: 0x9dffd8, emissiveIntensity: 0.025 });
+  const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.7, metalness: 0, emissive: 0x9dffd8, emissiveIntensity: 0.01 });
   ghostRim(boneMat, rim);
   fbx.traverse((o) => {
     if (/Head$/.test(o.name) && !head) head = o;
@@ -237,7 +237,7 @@ function dressUp() {
 
 // The FBX ships Phong materials whose diffuse comes through black, so rebuild
 // each one as a standard PBR material that actually takes the scene's light.
-const BONE = new THREE.Color(0xe8dfcc);
+const BONE = new THREE.Color(0xcfc6b2);
 const matReport = [];
 function toStandard(m, geo) {
   const hasMap = !!m.map;
@@ -498,7 +498,7 @@ function frame() {
     look.set(pitch, yaw, Math.sin(t * 4.3) * energy * 0.06);
     head.quaternion.multiply(lookQ.setFromEuler(look));
   }
-  if (model) model.userData.rim.uRim.value = 0.3 + energy * 1.4 + Math.sin(t * 1.3) * 0.05;
+  if (model) model.userData.rim.uRim.value = 0.18 + energy * 0.8 + Math.sin(t * 1.3) * 0.05;
 
   stage.update(dt, t, energy);
 }
