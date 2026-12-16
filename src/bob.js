@@ -514,7 +514,7 @@ let gestureLoop = 0;
 function say(text) {
   linesQueued++;
   return speak(text, () => {
-    sitting = false;
+    if (sitting) { sitting = false; walk.zTarget = 0; }
     setState("talking");
     ears?.pause(true);
     caption(text);
@@ -603,7 +603,7 @@ async function wake() {
 // while he's gone calls him straight back.
 const WALK_SPEED = 1.05; // m/s, matched to the in-place Walking clip's stride
 const OFFSTAGE = 5; // far enough to clear any screen
-const walk = { x: 0, target: 0, yaw: 0, yawTarget: 0, active: false };
+const walk = { x: 0, target: 0, yaw: 0, yawTarget: 0, active: false, z: 0, zTarget: 0 };
 let lastWander = performance.now(), wandering = null, recall = null, recalled = false;
 const RETURN_LINES = [
   "Sorry, partner. Had to go check on the horses.",
@@ -661,7 +661,10 @@ function updateWalk(dt) {
     const d = walk.target - walk.x, step = WALK_SPEED * dt;
     walk.x += Math.abs(d) <= step ? d : Math.sign(d) * step;
   }
+  const dz = walk.zTarget - walk.z, zstep = 0.45 * dt; // step back onto / off the bale
+  walk.z += Math.abs(dz) <= zstep ? dz : Math.sign(dz) * zstep;
   model.position.x = home.x + walk.x;
+  model.position.z = home.z + walk.z;
   model.rotation.y = walk.yaw;
 }
 
@@ -669,9 +672,11 @@ function updateWalk(dt) {
 // Now and then he plops down on the hay bale behind him for a spell. Talking
 // to him (or him starting to talk) stands him back up.
 let sitting = false, sitUntil = 0, lastSit = performance.now();
+const SIT_Z = -0.5; // hips end up over the middle of the bale (bale center z -0.62)
 function sit(ms = 20000 + Math.random() * 25000) {
   if (!clips.has("Sitting") || wandering) return;
   sitting = true;
+  walk.zTarget = SIT_Z;
   sitUntil = performance.now() + ms;
   lastSit = performance.now();
   setBase("Sitting", 1.4);
@@ -679,6 +684,7 @@ function sit(ms = 20000 + Math.random() * 25000) {
 function standUp() {
   if (!sitting) return;
   sitting = false;
+  walk.zTarget = 0;
   lastSit = performance.now();
   if (state === "idle") setBase(IDLE, 1.1);
 }

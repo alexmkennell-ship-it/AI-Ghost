@@ -22,8 +22,8 @@ export function addProps(scene) {
   skull.position.set(0.7, 0, 0.05);
   skull.rotation.y = -1.15;
   ticks.push(tumbleweed(add));
-  // Bob's seat, right behind his mark (front edge just behind his hips).
-  add(hayBale()).position.set(0, 0, -0.26);
+  // Bob's seat, behind his mark; he steps back onto it to sit.
+  add(hayBale()).position.set(0, 0, -0.62);
 
   return (t, dt) => ticks.forEach((f) => f(t, dt));
 }
@@ -225,7 +225,7 @@ function tumbleweed(add) {
 
 // ---------- hay bale ----------
 function hayBale() {
-  const W = 0.95, H = 0.5, D = 0.46;
+  const W = 0.8, H = 0.45, D = 0.42;
   const c = document.createElement("canvas");
   c.width = 256; c.height = 128;
   const x = c.getContext("2d");
@@ -252,7 +252,7 @@ function hayBale() {
   bale.position.y = H / 2;
   g.add(bale);
   const twine = new THREE.MeshStandardMaterial({ color: 0x5a3b1e, roughness: 0.9 });
-  for (const bx of [-0.24, 0.24]) {
+  for (const bx of [-0.2, 0.2]) {
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.025, H + 0.012, D + 0.012), twine);
     band.position.set(bx, H / 2, 0);
     g.add(band);
