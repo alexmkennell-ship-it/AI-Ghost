@@ -480,7 +480,7 @@ setInterval(idleTick, 1000);
 // This skeleton's wide pelvis and long arms make Mixamo's poses sink the hands
 // into his hips. After each animation frame, swing both upper arms outward
 // around his forward axis. ?arms=N overrides the angle in degrees.
-const ARM_DEG = Number(new URLSearchParams(location.search).get("arms")) || 11;
+const ARM_DEG = Number(new URLSearchParams(location.search).get("arms")) || 9;
 let armL = null, armR = null;
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _fwd = new THREE.Vector3();
 function spreadArms() {
