@@ -476,6 +476,28 @@ function idleTick() {
 }
 setInterval(idleTick, 1000);
 
+// ---------- arm fix ----------
+// This skeleton's wide pelvis and long arms make Mixamo's poses sink the hands
+// into his hips. After each animation frame, swing both upper arms outward
+// around his forward axis. ?arms=N overrides the angle in degrees.
+const ARM_DEG = Number(new URLSearchParams(location.search).get("arms")) || 11;
+let armL = null, armR = null;
+const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _fwd = new THREE.Vector3();
+function spreadArms() {
+  if (!armL) model.traverse((o) => {
+    if (/LeftArm$/.test(o.name)) armL = o;
+    if (/RightArm$/.test(o.name)) armR = o;
+  });
+  _fwd.set(0, 0, 1).applyQuaternion(model.quaternion);
+  for (const [bone, sign] of [[armL, 1], [armR, -1]]) {
+    if (!bone?.parent) continue;
+    bone.parent.getWorldQuaternion(_pq);
+    _rq.setFromAxisAngle(_fwd, sign * THREE.MathUtils.degToRad(ARM_DEG));
+    // world-space rotation expressed in the bone's parent space
+    bone.quaternion.premultiply(_pq.clone().invert().multiply(_rq).multiply(_pq));
+  }
+}
+
 // ---------- frame loop ----------
 const look = new THREE.Euler();
 const lookQ = new THREE.Quaternion();
@@ -498,6 +520,7 @@ function frame() {
     look.set(pitch, yaw, Math.sin(t * 4.3) * energy * 0.06);
     head.quaternion.multiply(lookQ.setFromEuler(look));
   }
+  if (model && state !== "asleep") spreadArms();
   if (model) model.userData.rim.uRim.value = 0.18 + energy * 0.8 + Math.sin(t * 1.3) * 0.05;
 
   stage.update(dt, t, energy);
