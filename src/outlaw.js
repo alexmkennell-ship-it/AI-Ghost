@@ -100,6 +100,19 @@ export function dressOutlaw(model){
     oval(j,turquoise,x,y,z+.01,.035,.035,.02);
   }
   const H=joints.Head,C=joints.Spine2||joints.Spine1,P=joints.Hips;
+  // The original eyeballs share the skull's bone material. Seat the
+  // replacements behind the orbital rims, on the same joint as the hat.
+  const sockets=new T.MeshBasicMaterial({color:0x080f12,toneMapped:false});
+  const glow=new T.MeshBasicMaterial({color:0x37eab7,toneMapped:false});
+  const spark=new T.MeshBasicMaterial({color:0xeafffb,toneMapped:false});
+  if(H){
+    model.traverse(o=>{if(o.isSkinnedMesh&&o.name==='Group31784')o.visible=false});
+    for(const s of [-1,1]){
+      oval(H,sockets,s*.166,.096,.571,.114,.097,.07);
+      oval(H,glow,s*.163,.096,.634,.052,.058,.022);
+      oval(H,spark,s*.162,.098,.651,.029,.036,.012);
+    }
+  }
   accessory='Hat';
   // Rolled felt brim with a narrow welt and a pinched, recessed crown.
   function brim(a,r,h=0){
@@ -129,26 +142,37 @@ export function dressOutlaw(model){
 
   accessory='Base';
   // Cutaway waistcoat and folded lapels. Keep an open V over the ribs.
+  // Match the widest ribs below the sternum before tapering to the belt.
+  // Derive trim depth from the same cross-sections as the leather.
   const jacket=[[-.84,.42,.36,.21],[-.95,.78,.47,.45],[-1.1,.925,.56,.55],[-1.35,.889,.605,.52],
-    [-1.74,.84,.588,.42],[-2.04,.791,.512,.29],[-2.31,.72,.46,.18],[-2.55,.78,.5,.14],[-2.7,.86,.52,.14]];
-  panel(C,coat,jacket.map(([y,x,z,a])=>[y,x,z,0,.083,a,tau-a]),48,([x,y,z],a,i)=>
-    [x,y+(i===8?.18*abs(x):0),z+.024*sin(a*12)*sin(i)]);
+    [-1.74,.88,.655,.39],[-2.04,.883,.692,.242],[-2.26,.853,.646,.176],
+    [-2.37,.829,.589,.15],[-2.55,.795,.503,.14],[-2.7,.86,.52,.14]];
+  const chest=(x,y)=>{
+    const i=Math.max(1,jacket.findIndex(r=>r[0]<=y));
+    const a=jacket[i-1],b=jacket[i],t=(y-a[0])/(b[0]-a[0]);
+    const width=a[1]+t*(b[1]-a[1]),depth=a[2]+t*(b[2]-a[2]);
+    return .083+depth*Math.sqrt(Math.max(0,1-(x/width)**2));
+  };
+  panel(C,coat,jacket.map(([y,x,z,a])=>[y,x,z,0,.083,a,tau-a]),56,([x,y,z],a,i)=>
+    [x,y+(i===jacket.length-1?.18*abs(x):0),z+.012*sin(a*12)*sin(i)]);
   for(const s of [-1,1]){
-    const mirror=pts=>pts.map(([x,y,z])=>[s*x,y,z]);
-    const cut=mirror([[.26,-.91,.49],[.73,-1.01,.393],[.639,-1.3,.586],[.8,-1.355,.49],[.213,-2.1,.637],[.407,-1.41,.69]]);
+    const onVest=(pts,lift)=>pts.map(([x,y])=>[s*x,y,chest(x,y)+lift]);
+    const cut=onVest([[.26,-.91],[.705,-1.07],[.639,-1.3],[.77,-1.355],[.514,-1.8],[.213,-2.1],[.346,-1.741],[.407,-1.41]],.072);
     patch(C,lapel,cut);line(C,edge,.014,cut,true);
-    line(C,edge,.016,mirror([[.22,-2.04,.625],[.147,-2.35,.56],[.115,-2.67,.619],[.54,-2.59,.5],[.79,-2.55,.28]]));
-    for(let i=0;i<3;i++)oval(C,gold,.23*s,-2.08-.193*i,.623-i*.018,.04,.04,.028);
-    line(C,dark,.034,mirror([[.41,-2.067,.55],[.58,-2.02,.478],[.725,-1.978,.369]]));
+    line(C,edge,.016,onVest([[.22,-2.04],[.147,-2.26],[.13,-2.4],[.115,-2.65],[.54,-2.59],[.79,-2.55]],.02));
+    for(let i=0;i<3;i++){
+      const y=-2.119-.182*i;
+      oval(C,gold,.23*s,y,chest(.23,y)+.024,.04,.04,.028);
+    }
+    line(C,dark,.034,onVest([[.41,-2.131],[.58,-2.086],[.725,-2.044]],.026));
   }
   accessory='Badge';
-  star(C,.541,-1.531,.686,.174);
+  star(C,.541,-1.531,.712,.174);
   accessory='Sling';
-  // Cartridge sling, tight to the opposite shoulder.
-  const beltPath=[[-.69,-.95,.32],[-.641,-1.29,.65],[-.511,-1.73,.689],[-.373,-2.14,.589],[-.32,-2.56,.607]];
-  line(C,dark,.105,beltPath);
+  const beltPath=[[-.69,-1.01],[-.641,-1.29],[-.511,-1.73],[-.373,-2.14],[-.331,-2.35],[-.32,-2.56]];
+  line(C,dark,.105,beltPath.map(([x,y])=>[x,y,chest(x,y)+.126]));
   for(let i=0;i<6;i++){
-    const y=-1.24-.178*i,x=-.66+.052*i,z=.75-.09*((i-1.8)/3)**2;
+    const y=-1.24-.178*i,x=-.66+.052*i,z=chest(x,y)+.224;
     line(C,gold,.048,[[x-.085,y-.022,z],[x+.082,y+.025,z]]);
     oval(C,edge,x+.093,y+.028,z,.061,.046,.046,.3);
   }
@@ -243,6 +267,10 @@ export function dressOutlaw(model){
     const inverse=new T.Matrix4().copy(joint.matrixWorld).invert().multiply(model.matrixWorld);
     for(const [m,list] of batch){
       const geo=mergeGeometries(list);
+      // Tip the front of the brim up without separating the feather.
+      if(name==='Hat'||name==='Feather'){
+        geo.translate(0,-.215,-.27).rotateX(-.145).translate(0,.289,.27);
+      }
       geo.applyMatrix4(inverse);
       const mesh=new T.Mesh(geo,m);
       mesh.castShadow=true;
