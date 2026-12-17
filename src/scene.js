@@ -25,8 +25,18 @@ export function createStage() {
   document.body.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05070c);
-  scene.fog = new THREE.FogExp2(0x070b12, 0.075);
+  // A cool twilight horizon separates the dark felt and coat from the mesas.
+  const sky = document.createElement("canvas");
+  sky.width = 8; sky.height = 512;
+  const ctx = sky.getContext("2d"), dusk = ctx.createLinearGradient(0, 0, 0, 512);
+  dusk.addColorStop(0, "#132641");
+  dusk.addColorStop(0.32, "#304463");
+  dusk.addColorStop(0.52, "#9b5742");
+  dusk.addColorStop(0.7, "#201717");
+  ctx.fillStyle = dusk; ctx.fillRect(0, 0, 8, 512);
+  scene.background = new THREE.CanvasTexture(sky);
+  scene.background.colorSpace = THREE.SRGBColorSpace;
+  scene.fog = new THREE.FogExp2(0x282238, 0.067);
 
   const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 200);
   camera.position.set(0, 1.6, 7);
@@ -85,7 +95,15 @@ export function createStage() {
     new THREE.CircleGeometry(1.1, 48),
     new THREE.MeshBasicMaterial({ color: 0xdfe8ff, toneMapped: false, fog: false })
   );
-  moonDisc.position.set(7, 7.5, -26);
+  moonDisc.position.set(2.75, 6.18, -26);
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture(), color: 0x9dc5ff, opacity: .28, transparent: true,
+    depthWrite: false, fog: false, blending: THREE.AdditiveBlending
+  }));
+  aura.position.copy(moonDisc.position);
+  aura.position.z -= 0.65;
+  aura.scale.setScalar(5.8);
+  scene.add(aura);
   scene.add(moonDisc);
   scene.add(stars());
   const dust = dustMotes();
@@ -112,7 +130,7 @@ export function createStage() {
     const portrait = window.innerWidth < window.innerHeight;
     // keep head-to-boots in view; pull back further on tall phone screens
     const vfov = THREE.MathUtils.degToRad(camera.fov);
-    frame.dist = (height * (portrait ? 1.95 : 1.3)) / 2 / Math.tan(vfov / 2);
+    frame.dist = (height * (portrait ? 1.69 : 1.3)) / 2 / Math.tan(vfov / 2);
   }
 
   function onResize() {
@@ -168,15 +186,17 @@ function radialTexture() {
 
 function mesas() {
   const group = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x0b0f18, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ color: 0x202238, fog: false });
   const shapes = [
     [-14, -22, 9, 3.2], [-4, -26, 6, 2.2], [9, -24, 11, 4.2], [20, -20, 7, 2.6], [-24, -16, 8, 2.8],
   ];
   for (const [x, z, w, h] of shapes) {
     const s = new THREE.Shape();
     s.moveTo(-w / 2, 0);
-    s.lineTo(-w / 2 + w * 0.18, h);
-    s.lineTo(w / 2 - w * 0.22, h);
+    for (const [u,y] of [[.1,.21],[.14,.56],[.21,.61],[.22,.86],[.28,.89],[.29,1],[.55,.99],
+      [.56,.94],[.63,.95],[.65,.75],[.69,.72],[.73,.44],[.83,.33],[.86,.19]]) {
+      s.lineTo(w*(u-.5),h*y);
+    }
     s.lineTo(w / 2, 0);
     const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mat);
     m.position.set(x, 0, z);
