@@ -1,7 +1,7 @@
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
 // Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
-import {padBox} from "./navigation.js";
+import {padBox} from "./navigation.js?v=chair-entry-1";
 
 const BONE = 0xcfc6b2;
 
@@ -38,7 +38,7 @@ export function addProps(scene) {
   seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);track("bench",seat);
   const animal=desertAnimal(add);targets.wildlife=animal.group;
   let campsite=false,cup=null,pot=null,saddle=null,cupHeld=false,coffeeSpill=0;
-  const coffeeHome=new THREE.Vector3(1.58,.701,-.08);let coffeeYaw=Math.PI;
+  const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
   const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
   const resetCup=()=>{if(cup){cup.position.copy(coffeeHome);cup.rotation.set(0,coffeeYaw,0);}cupHeld=false;coffeeSpill=0;};
@@ -78,13 +78,13 @@ export function addProps(scene) {
       const place=(name,x,y,z,yaw=0)=>{
         const o=pack[name];o.position.set(x,y,z);o.rotation.y=yaw;return add(o);
       };
-      track("crate",place("SupplyCrate",1.45,0,-.25));
-      pot=place("CoffeePot",1.31,.701,-.36,-.24);
+      track("crate",place("SupplyCrate",1.45,0,-.35));
+      pot=place("CoffeePot",1.31,.701,-.46,-.24);
       cup=place("Mug",...coffeeHome.toArray(),coffeeYaw);resetCup();
       track("bedroll",place("Bedroll",-2.25,0,-1.96,-.23));
       track("saddle",place("SaddleRack",-1.24,0,-2.45,.18));
       saddle=place("Saddle",-1.24,.53,-2.45,.18);
-      track("chair",place("RockingChair",.88,0,.18,Math.atan2(1.479-.88,-.08-.18)));
+      track("chair",place("RockingChair",.88,0,.18,Math.PI/2));
       targets.coffee=cup;campsite=true;return true;
     },
     layout(){return Object.fromEntries(Object.entries(movable).map(([id,o])=>[id,{x:o.position.x,z:o.position.z,yaw:THREE.MathUtils.radToDeg(o.rotation.y)}]));},

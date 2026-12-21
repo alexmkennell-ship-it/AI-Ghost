@@ -54,3 +54,22 @@ export function seatRoute(start,seat,boxId,yaw,boxes){
   candidates.sort((a,b)=>a.cost-b.cost);
   return candidates[0]??null;
 }
+
+// A backed chair must be entered from the front, never through its back or arm.
+// Route around the full padded footprint, then backstep to the front edge of
+// the seat; only the short final lowering movement crosses that seat edge.
+export function chairRoute(start,seat,yaw,boxes){
+  const chair=boxes.find(b=>b.id==="chair");
+  if(!chair||!inside(seat,chair))return null;
+  const other=boxes.filter(b=>b!==chair);
+  const dx=Math.sin(yaw),dz=Math.cos(yaw);
+  const tx=dx>.001?(chair.maxX-seat[0])/dx:dx<-.001?(chair.minX-seat[0])/dx:Infinity;
+  const tz=dz>.001?(chair.maxZ-seat[1])/dz:dz<-.001?(chair.minZ-seat[1])/dz:Infinity;
+  const distance=Math.min(tx,tz)+.075;
+  if(!Number.isFinite(distance)||distance<.29)return null;
+  const entry=[seat[0]+dx*distance,seat[1]+dz*distance];
+  const near=[seat[0]+dx*.27,seat[1]+dz*.27];
+  if(!clearSegment(entry,seat,other))return null;
+  const path=planRoute(start,entry,boxes);
+  return path?{entry,near,path,yaw}:null;
+}

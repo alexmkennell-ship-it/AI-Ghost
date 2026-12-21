@@ -92,7 +92,7 @@ test("campsite install is atomic, mug follows the hand grip, and reset restores 
   assert.equal(props.installCampsite({Campfire:new THREE.Group()}),false);
   const pack=Object.fromEntries(CAMP_ASSETS.map(n=>[n,new THREE.Group()]));assert.equal(props.installCampsite(pack),true);
   assert.equal(props.available("coffee"),true);assert.equal(props.states().campsite,true);
-  const start=props.states().mug;const grip=props.cupGrip();assert.ok(grip.distanceTo(new THREE.Vector3(1.479,.762,-.08))<.000001);
+  const start=props.states().mug;const grip=props.cupGrip();assert.ok(grip.distanceTo(new THREE.Vector3(1.479,.762,-.18))<.000001);
   const hand=new THREE.Vector3(1.2,1.1,-.2);
   props.holdCup(hand,1.98,.85,new THREE.Vector3(1.1,.8,-.3),1);
   assert.equal(props.states().cupHeld,true);assert.equal(props.states().coffeeSpill,1);

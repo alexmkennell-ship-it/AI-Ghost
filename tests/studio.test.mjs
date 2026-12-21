@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {ORIGINAL_POSES,POLISHED_POSES,firePoseTime} from '../src/studio-presets.js';
-import {padBox,planRoute,clearSegment,inside,seatRoute} from '../src/navigation.js';
+import {padBox,planRoute,clearSegment,inside,seatRoute,chairRoute} from '../src/navigation.js';
 import {emptyStudio,putKey,removeKey,sampleTrack,samplePose,validateStudio,readStudio,writeStudio,defaultStudio,migrateStudio} from '../src/studio-data.js';
 test('walking detours around a solid chair and bench with clearance',()=>{
  const boxes=[padBox('chair',-.3,.3,-.4,.4),padBox('bench',.6,1.2,-.6,.2)];
@@ -62,4 +62,15 @@ test('legacy exact export migrates, but different edits, deletions and layout ar
  assert.deepEqual(migrated.marks,saved.marks);assert.deepEqual(migrated.layout,saved.layout);
  assert.deepEqual(migrateStudio(migrated),migrated);
  const emptyStore={getItem:()=>null};assert.deepEqual(readStudio(emptyStore),defaultStudio());
+});
+test('rocking chair route goes around to its open front before backing in',()=>{
+ const boxes=[padBox('chair',.36,1.4,-.12,.48),padBox('crate',1.09,1.81,-.64,-.06),padBox('bale',-.42,.42,-.85,-.39)];
+ const seat=[.88,.18],start=[0,0],yaw=Math.PI/2;
+ const nav=chairRoute(start,seat,yaw,boxes);
+ assert.ok(nav);assert.ok(nav.path.length>=2);
+ assert.ok(nav.entry[0]>boxes[0].maxX);assert.ok(Math.abs(nav.entry[1]-seat[1])<1e-9);
+ assert.ok(Math.abs(nav.near[0]-seat[0]-.27)<1e-9);
+ let prev=start;for(const p of nav.path){assert.ok(clearSegment(prev,p,boxes));prev=p;}
+ assert.ok(clearSegment(nav.entry,seat,boxes.filter(b=>b.id!=='chair')));
+ assert.equal(chairRoute(start,seat,yaw,[...boxes,padBox('blocking-crate',1.51,1.84,.1,.26)]),null);
 });

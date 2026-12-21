@@ -21,7 +21,7 @@ export function createStudio(api){
   <section id="studio-map-section" hidden>
     <label for="studio-map-item">Select a marker or prop</label><select id="studio-map-item"></select>
     <canvas id="studio-map" width="640" height="460" aria-label="Top down campsite map. Touch or click to place the selected item"></canvas>
-    <div class="studio-note">Tap the map or enter coordinates. Shaded outlines show Bob's walking clearance; blue line shows his planned route.</div>
+    <div class="studio-note">Tap the map or enter coordinates. Shaded outlines show Bob's walking clearance; blue line shows his walking route.</div>
     <div id="studio-position-controls"></div><label class="studio-check"><input id="studio-auto-yaw" type="checkbox"> Face target automatically</label>
     <button id="studio-reset-item">Reset selected position</button><output id="studio-route-status"></output>
   </section>
@@ -101,13 +101,14 @@ export function createStudio(api){
     }
     const routeKind=group==="mark"&&key!=="home"?key:group==="layout"&&["bench","fire"].includes(key)?"fire":group==="layout"&&key==="lantern"?"lantern":kind==="coffee"||kind==="fire"||kind==="lantern"?kind:"coffee";
     const nav=api.path(routeKind),home=api.mark("home");
-    if(nav){ctx.strokeStyle="#6ebfff";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...project(home.x,home.z));for(const a of nav.path)ctx.lineTo(...project(...a));ctx.stroke();ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(...project(...nav.entry));ctx.lineTo(...project(...nav.end));ctx.stroke();ctx.setLineDash([]);}
+    if(nav){ctx.strokeStyle="#6ebfff";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...project(home.x,home.z));for(const a of nav.path)ctx.lineTo(...project(...a));ctx.stroke();if(nav.near){ctx.setLineDash([7,4]);ctx.beginPath();ctx.moveTo(...project(...nav.entry));ctx.lineTo(...project(...nav.near));ctx.stroke();}
+    ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...project(...(nav.near??nav.entry)));ctx.lineTo(...project(...nav.end));ctx.stroke();ctx.setLineDash([]);}
     const names={fire:"Fire",bench:"Bench",chair:"Chair",crate:"Crate",lantern:"Lantern",bale:"Bale",bedroll:"Bedroll",saddle:"Saddle"};
     ctx.font="20px system-ui";
     for(const [id,v] of Object.entries(api.layout())){const [x,y]=project(v.x,v.z);ctx.fillStyle=group==="layout"&&key===id?"#ffd389":"#b88d60";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillStyle="#dfc2a4";ctx.fillText(names[id],x+10,y-10);}
     for(const id of MARKS){const v=api.mark(id),[x,y]=project(v.x,v.z);const selected=group==="mark"&&key===id;ctx.strokeStyle=selected?"#fff":"#8fffd1";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,selected?10:9,0,Math.PI*2);ctx.stroke();if(selected||id==="home"){ctx.fillStyle="#8fffd1";ctx.fillText(id,x+11,y+22);}}
     const invalid=api.validate();
-    el("route-status").textContent=invalid??(nav?"Clear walking route. Dotted line = sit / stand.":"No route selected.");
+    el("route-status").textContent=invalid??(nav?nav.near?"Clear route. Dashed = backstep; dotted = sit / stand.":"Clear walking route. Dotted line = sit / stand.":"No route selected.");
     el("route-status").classList.toggle("error",!!invalid);
   }
   function switchTab(next){commitDraft();mode=next;playing=false;updatePlay();el("pose").hidden=next!=="pose";el("map-section").hidden=next!=="map";el("pose-tab").setAttribute("aria-selected",next==="pose");el("map-tab").setAttribute("aria-selected",next==="map");if(next==="map")refreshMap();preview();}

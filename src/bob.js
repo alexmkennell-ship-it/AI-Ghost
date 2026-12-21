@@ -4,14 +4,14 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js";
+import { createStage } from "./scene.js?v=chair-entry-1";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
 import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording } from "./voice.js";
-import {planRoute,seatRoute,inside} from "./navigation.js";
+import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
 import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=pose-polish-1";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=pose-polish-1";
+import {createStudio} from "./studio.js?v=chair-entry-1";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -83,13 +83,23 @@ function interactionPoint(kind){
 const pointArray=p=>[p.x,p.z];
 function pointYaw(kind,p){
   if(p.yaw!==null&&p.yaw!==undefined)return THREE.MathUtils.degToRad(p.yaw);
+  if(kind==="coffee"){
+    const chair=stage.props?.layout()?.chair;
+    if(chair)return THREE.MathUtils.degToRad(chair.yaw);
+  }
   const target=stage.props?.target(EVENT_RULES[kind]?.target);
   return target?Math.atan2(target.x-p.x,target.z-p.z):0;
 }
 function worldPath(kind,start=pointArray(interactionPoint("home"))){
   const mark=interactionPoint(kind),end=pointArray(mark),boxes=stage.props?.obstacles()??[];
-  if(kind==="fire"||kind==="coffee"){
-    const seat=seatRoute(start,end,kind==="fire"?"bench":"chair",pointYaw(kind,mark),boxes);
+  if(kind==="coffee"){
+    const chair=stage.props?.layout()?.chair;
+    if(!chair)return null;
+    const route=chairRoute(start,end,THREE.MathUtils.degToRad(chair.yaw),boxes);
+    return route?{...route,end}:null;
+  }
+  if(kind==="fire"){
+    const seat=seatRoute(start,end,"bench",pointYaw(kind,mark),boxes);
     return seat?{...seat,end}:null;
   }
   const path=planRoute(start,end,boxes);return path?{path,entry:end,end}:null;
@@ -667,7 +677,7 @@ function wander() {
 
 function beginRoute(path){
   walk.route=path.map(p=>[...p]);walk.active=walk.route.length>0;
-  if(walk.active){[walk.target,walk.zTarget]=walk.route[0];facePoint(new THREE.Vector3(walk.target,0,walk.zTarget));setBase("Walking",.35);}
+  if(walk.active){[walk.target,walk.zTarget]=walk.route[0];facePoint(new THREE.Vector3(walk.target,0,walk.zTarget));setBase("Walking",.35);current?.setEffectiveTimeScale(1);}
 }
 function updateWalk(dt) {
   if (!model) return;
@@ -812,7 +822,25 @@ function beginReturn(a){
   if(!path){stopWorldActivity();director.defer(performance.now()/1000);return;}
   a.returnPath=path;facePoint(new THREE.Vector3(path[0][0],0,path[0][1]));a.phase="return-turn";
 }
-function tickWorldActivity(now){
+const CHAIR_STEP_SPEED=.46;
+function beginChairStep(a,backward){
+  a.phase=backward?"back-to-seat":"step-away";
+  faceYaw(a.nav.yaw);
+  // Playing the in-place gait in reverse makes the planted foot move backwards,
+  // rather than showing a seated pose sliding across the ground.
+  setBase("Walking",.23);
+  if(current){current.time=backward?current.getClip().duration-.001:0;current.setEffectiveTimeScale((backward?-1:1)*CHAIR_STEP_SPEED/WALK_SPEED);}
+}
+function stepToward(point,dt){
+  const dx=point[0]-walk.x,dz=point[1]-walk.z,d=Math.hypot(dx,dz),s=CHAIR_STEP_SPEED*dt;
+  if(d<=s+.001){walk.x=point[0];walk.z=point[1];return true;}
+  walk.x+=dx*s/d;walk.z+=dz*s/d;return false;
+}
+function beginSit(a,now){
+  setBase("Sitting",1.15);a.phase="sit-down";a.transition=now;a.until=now+1.5;
+  if(a.kind==="coffee")faceYaw(pointYaw(a.kind,interactionPoint(a.kind)));
+}
+function tickWorldActivity(now,dt){
   for(const event of stage.props?.drain()||[]){
     if(!projection||manual||studioActive)continue;
     // Keep essential prop events, but don't queue stale passing animals/weeds.
@@ -825,13 +853,16 @@ function tickWorldActivity(now){
   if(a.phase==="turn"&&turned()){
     beginRoute(a.nav.path);a.phase="approach";
   }else if(a.phase==="approach"&&!walk.active){
-    faceYaw(pointYaw(a.kind,interactionPoint(a.kind)));setBase(IDLE,.4);a.phase="face";
+    faceYaw(a.nav.yaw??pointYaw(a.kind,interactionPoint(a.kind)));setBase(IDLE,.4);a.phase="face";
   }else if(a.phase==="face"&&turned()){
-    if(a.seated){setBase("Sitting",1.15);a.phase="sit-down";a.transition=now;a.until=now+1.5;}
+    if(a.kind==="coffee")beginChairStep(a,true);
+    else if(a.seated)beginSit(a,now);
     else{a.phase="inspect";a.until=now+a.hold;a.reachStart=now;}
+  }else if(a.phase==="back-to-seat"){
+    if(stepToward(a.nav.near,dt))beginSit(a,now);
   }else if(a.phase==="sit-down"){
-    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until);
-    walk.x=THREE.MathUtils.lerp(a.nav.entry[0],a.nav.end[0],f);walk.z=THREE.MathUtils.lerp(a.nav.entry[1],a.nav.end[1],f);
+    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until),from=a.nav.near??a.nav.entry;
+    walk.x=THREE.MathUtils.lerp(from[0],a.nav.end[0],f);walk.z=THREE.MathUtils.lerp(from[1],a.nav.end[1],f);
     if(now>=a.until){a.phase="inspect";a.until=now+a.hold;a.reachStart=now;}
   }else if(a.phase==="inspect"){
     if(a.kind==="lantern"&&!a.restored&&now>a.reachStart+1.65){stage.props.restore("lantern");a.restored=true;}
@@ -841,9 +872,11 @@ function tickWorldActivity(now){
       else{beginReturn(a);}
     }
   }else if(a.phase==="stand-up"){
-    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until);
-    walk.x=THREE.MathUtils.lerp(a.nav.end[0],a.nav.entry[0],f);walk.z=THREE.MathUtils.lerp(a.nav.end[1],a.nav.entry[1],f);
-    if(now>=a.until)beginReturn(a);
+    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until),to=a.nav.near??a.nav.entry;
+    walk.x=THREE.MathUtils.lerp(a.nav.end[0],to[0],f);walk.z=THREE.MathUtils.lerp(a.nav.end[1],to[1],f);
+    if(now>=a.until){if(a.kind==="coffee")beginChairStep(a,false);else beginReturn(a);}
+  }else if(a.phase==="step-away"){
+    if(turned()&&stepToward(a.nav.entry,dt)){setBase(IDLE,.25);beginReturn(a);}
   }else if(a.phase==="return-turn"&&turned()){
     beginRoute(a.returnPath);a.phase="return";
   }else if(a.phase==="return"&&!walk.active){
@@ -1005,7 +1038,7 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
 });
 window.bobProjection={
   trigger(kind){if(projection)director.request(kind);},
-  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,sound:soundWanted,story:activity?.story||null,clip:base};}
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,sound:soundWanted,story:activity?.story||null,clip:base};}
 };
 
 // ---------- animation studio ----------
@@ -1016,7 +1049,7 @@ function validateWorld(){
   if(boxes.some(b=>inside([h.x,h.z],b)))return "Home is inside a prop. Move the home marker to open ground.";
   for(const k of ["fire","coffee","lantern"]){
     if(!stage.props?.available(k))continue;
-    if(!worldPath(k,[h.x,h.z]))return "No clear route to "+k+". Move its marker or nearby furniture.";
+    if(!worldPath(k,[h.x,h.z]))return k==="coffee"?"The front of the rocking chair is blocked. Move the chair or coffee crate to leave a clear approach.":"No clear route to "+k+". Move its marker or nearby furniture.";
   }
   return null;
 }
@@ -1108,7 +1141,7 @@ function frame() {
     const zoom=(studioPreview.mapMode?Math.max(6,v.zoom):v.zoom)*(portrait?Math.max(1.2,.72/stage.camera.aspect):1);
     stage.setStudio({...v,x:focus.x,z:focus.z,zoom,offset:portrait?0:zoom*.16,vertical:portrait?-zoom*.19:0});
   }else{
-    mixer?.update(dt);updateWalk(dt);tickWorldActivity(now);syncModelTransform();
+    mixer?.update(dt);updateWalk(dt);tickWorldActivity(now,dt);syncModelTransform();
   }
   pendingCup=null;
 
@@ -1206,15 +1239,20 @@ async function boot() {
     await loadRig();
     await camp;
     stage.props?.applyLayout(studioData.layout);
-    if(validateWorld()){console.warn("Saved campsite has blocked routes; loading default map.");studioData={...studioData,marks:{},layout:{}};stage.props?.applyLayout({});}
+    const issue=validateWorld();
+    if(issue){
+      if(issue.startsWith("Home is inside")){console.warn("Saved home is blocked; using default map for safety.");studioData={...studioData,marks:{},layout:{}};stage.props?.applyLayout({});}
+      else console.warn(issue+" The blocked routine will be skipped until the map is corrected.");
+    }
     window.bobBooted = true;
     setState("idle");
     ui.loading.hidden = true;
     ui.ready.hidden = false;
     projectionBtn.hidden=false;studioBtn.hidden=!modernRig||!stage.props;
     loadRest();
-    if(new URLSearchParams(location.search).has("projection"))setProjection(true,false);
-    if(new URLSearchParams(location.search).has("studio"))openStudio();
+    const params=new URLSearchParams(location.search);
+    if(params.has("projection")){setProjection(true,false);const requested=params.get("activity");if(Object.hasOwn(EVENT_RULES,requested))director.request(requested);}
+    if(params.has("studio"))openStudio();
   } catch (e) {
     fail(e);
   }
