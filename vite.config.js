@@ -11,6 +11,7 @@ export default defineConfig({
     apply: "build",
     writeBundle({ dir }) {
       cpSync(resolve("models"), resolve(dir, "models"), { recursive: true });
+      cpSync(resolve("stories"), resolve(dir, "stories"), { recursive: true });
     },
   }],
   publicDir: "public",

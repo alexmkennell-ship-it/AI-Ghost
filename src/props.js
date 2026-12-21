@@ -1,52 +1,170 @@
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
-// All built from simple shapes so there's nothing extra to download.
+// Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
 
 const BONE = 0xcfc6b2;
 
 export function addProps(scene) {
-  const ticks = [];
+  const ticks = [], targets = {}, events = [];
   const add = (obj, shadow = true) => {
     obj.traverse((m) => { if (m.isMesh) { m.castShadow = shadow; m.receiveShadow = true; } });
     scene.add(obj);
     return obj;
   };
 
-  ticks.push(campfire(add, new THREE.Vector3(-0.85, 0, -1.8)));
-  ticks.push(lanternPost(add, new THREE.Vector3(0.85, 0, -1.6)));
+  const fire = campfire(add, new THREE.Vector3(-1.65, 0, -.8));
+  const lantern = lanternPost(add, new THREE.Vector3(0.85, 0, -1.6));
+  targets.fire = fire.group; targets.lantern = lantern.group;
   add(saguaro(2.6), false).position.set(-2.3, 0, -5.5);
   add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
   add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
   const skull = add(cowSkull());
   skull.scale.setScalar(0.65);
-  skull.position.set(0.7, 0, 0.05);
+  skull.position.set(-2.14, 0, 0.06);
   skull.rotation.y = -1.15;
-  ticks.push(tumbleweed(add));
-  // Bob's seat, behind his mark; he steps back onto it to sit.
+  const weed = tumbleweed(add, () => events.push("tumbleweed"));
+  targets.weed = weed.group;
   add(hayBale()).position.set(0, 0, -0.62);
-
-  return (t, dt) => ticks.forEach((f) => f(t, dt));
+  // An actual seat beside the fire: the seated animation rests over this log.
+  const seat = new THREE.Group();
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(.23,.25,.72,12),new THREE.MeshStandardMaterial({color:0x50321e,roughness:1}));
+  log.rotation.z=Math.PI/2;log.position.y=.23;seat.add(log);
+  const ends=new THREE.MeshStandardMaterial({color:0x926c40,roughness:1});
+  for(const x of [-.365,.365]){
+    const end=new THREE.Mesh(new THREE.CircleGeometry(.22,18),ends);end.rotation.y=x>0?Math.PI/2:-Math.PI/2;end.position.set(x,.23,0);seat.add(end);
+  }
+  seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);
+  const animal=desertAnimal(add);targets.wildlife=animal.group;
+  let campsite=false,cup=null,cupHeld=false,coffeeSpill=0;
+  const coffeeHome=new THREE.Vector3(1.58,.701,-.08),coffeeYaw=Math.PI;
+  const gripLocal=new THREE.Vector3(.101,.061,0);
+  const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
+  const resetCup=()=>{if(cup){cup.position.copy(coffeeHome);cup.rotation.set(0,coffeeYaw,0);}cupHeld=false;coffeeSpill=0;};
+  // Droplets are emitted only while a held mug tips toward Bob's mouth.
+  const dripCount=28,dripPos=new Float32Array(dripCount*3),dripSeed=Array.from({length:dripCount},()=>Math.random());
+  const dripGeo=new THREE.BufferGeometry();dripGeo.setAttribute("position",new THREE.BufferAttribute(dripPos,3));
+  const drips=new THREE.Points(dripGeo,new THREE.PointsMaterial({color:0x8b5629,size:.024,transparent:true,opacity:.87}));
+  drips.visible=false;scene.add(drips);
+  const dripOrigin=new THREE.Vector3();
+  ticks.push((t)=>{
+    drips.visible=coffeeSpill>0;
+    if(!drips.visible)return;
+    for(let i=0;i<dripCount;i++){
+      const p=(t*1.6+dripSeed[i])%1;
+      dripPos[i*3]=dripOrigin.x+Math.sin(i*9.4+t*3)*p*.055;
+      dripPos[i*3+1]=Math.max(.012,dripOrigin.y-1.55*p*p);
+      dripPos[i*3+2]=dripOrigin.z+Math.cos(i*12.3)*p*.05;
+    }
+    dripGeo.attributes.position.needsUpdate=true;
+  });
+  const flash = new THREE.DirectionalLight(0xb6d3ff,0);flash.position.set(-4,8,-5);scene.add(flash);
+  let flashTime=-100,simTime=0,weatherEnabled=false,nextOutage=55;
+  ticks.push(animal.tick,(t)=>{
+    simTime=t;
+    const elapsed=t-flashTime;
+    flash.intensity=elapsed>=0&&elapsed<.35? .95*Math.sin(Math.PI*elapsed/.35):0;
+    if(weatherEnabled && t>nextOutage){lantern.extinguish();events.push("lantern");nextOutage=t+95+Math.random()*90;}
+  });
+  ticks.push(fire.tick, lantern.tick, weed.tick);
+  return {
+    installCampsite(pack){
+      // Validate the entire pack before replacing any placeholder.
+      const names=["Campfire","LanternPost","Lantern","FireBench","SupplyCrate","CoffeePot","Mug","Bedroll","SaddleRack","Saddle","RockingChair"];
+      if(campsite||!names.every(name=>pack[name]?.isObject3D))return false;
+      fire.replace(pack.Campfire);lantern.replace(pack.LanternPost,pack.Lantern);
+      seat.clear();seat.add(pack.FireBench);
+      const place=(name,x,y,z,yaw=0)=>{
+        const o=pack[name];o.position.set(x,y,z);o.rotation.y=yaw;return add(o);
+      };
+      place("SupplyCrate",1.45,0,-.25);
+      place("CoffeePot",1.31,.701,-.36,-.24);
+      cup=place("Mug",...coffeeHome.toArray(),coffeeYaw);resetCup();
+      place("Bedroll",-2.25,0,-1.96,-.23);
+      place("SaddleRack",-1.24,0,-2.45,.18);
+      place("Saddle",-1.24,.53,-2.45,.18);
+      place("RockingChair",.88,0,.18,Math.atan2(1.479-.88,-.08-.18));
+      targets.coffee=cup;campsite=true;return true;
+    },
+    available(kind){return kind!=="coffee"||campsite;},
+    cupGrip(){return campsite?coffeeGrip():null;},
+    holdCup(grip,yaw,tilt=0,spillOrigin=null,twist=1){
+      if(!cup||!grip)return;
+      cupHeld=true;
+      const angle=coffeeYaw+Math.atan2(Math.sin(yaw+Math.PI-coffeeYaw),Math.cos(yaw+Math.PI-coffeeYaw))*twist;
+      cup.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),angle).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),tilt));
+      cup.position.copy(grip).sub(gripLocal.clone().applyQuaternion(cup.quaternion));
+      coffeeSpill=spillOrigin?1:0;if(spillOrigin)dripOrigin.copy(spillOrigin);
+    },
+    resetCup,
+    tick(t, dt) { ticks.forEach(f => f(t, dt)); },
+    drain() { return events.splice(0); },
+    target(kind) {
+      if (kind === "fire") return fire.group.position.clone().add(new THREE.Vector3(0, .72, 0));
+      if (kind === "lantern") return lantern.group.position.clone().add(new THREE.Vector3(-.32, 1.30, 0));
+      if (kind === "weed" && weed.group.visible) return weed.group.position.clone();
+      if (kind === "wildlife" && animal.group.visible) return animal.group.position.clone().add(new THREE.Vector3(0,.3,0));
+      if (kind === "sky") return new THREE.Vector3(-5,5,-6);
+      if (kind === "coffee" && campsite) return coffeeGrip();
+      return null;
+    },
+    event(kind) {
+      if (kind === "fire") fire.setHeat(1);
+      if (kind === "lantern") lantern.extinguish();
+      if (kind === "thunder") {flashTime=simTime;lantern.setWind(.8);}
+      if (kind === "wildlife") animal.start(simTime);
+      if (kind === "tumbleweed") weed.start(simTime);
+    },
+    restore(kind) {
+      if (kind === "fire") fire.setHeat(1);
+      if (kind === "lantern") lantern.relight();
+      if (kind === "thunder") lantern.setWind(0);
+      if (kind === "coffee") resetCup();
+    },
+    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible,flash:flash.intensity,campsite,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
+    setProjection(on){weatherEnabled=on;nextOutage=simTime+55+Math.random()*55;if(!on){lantern.relight();flashTime=-100;animal.stop();resetCup();events.length=0;}},
+    pick(raycaster) {
+      const hits = raycaster.intersectObjects([fire.group, lantern.group,...(cup?[cup]:[])], true);
+      if (!hits.length) return null;
+      let object = hits[0].object;
+      while (object && object !== fire.group && object !== lantern.group && object !== cup) object = object.parent;
+      return object === fire.group ? "fire" : object === lantern.group ? "lantern" : object===cup?"coffee":null;
+    }
+  };
 }
 
 // ---------- campfire ----------
 function campfire(add, at) {
   const g = new THREE.Group();
   g.position.copy(at);
+  const fallback=new THREE.Group();g.add(fallback);
   const stone = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 1, flatShading: true });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
     const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07 + Math.random() * 0.03, 0), stone);
     s.position.set(Math.cos(a) * 0.28, 0.04, Math.sin(a) * 0.28);
     s.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-    g.add(s);
+    fallback.add(s);
   }
   const wood = new THREE.MeshStandardMaterial({ color: 0x3b2616, roughness: 1 });
   for (let i = 0; i < 3; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.5, 7), wood);
     log.rotation.set(Math.PI / 2 - 0.5, (i / 3) * Math.PI * 2, 0);
     log.position.y = 0.12;
-    g.add(log);
+    fallback.add(log);
+    // Long bark grooves and contrasting exposed end-grain.
+    const bark = new THREE.MeshStandardMaterial({ color: 0x24150e, roughness: 1 });
+    for (let k = 0; k < 5; k++) {
+      const a = k * Math.PI * 2 / 5;
+      const groove = new THREE.Mesh(new THREE.CylinderGeometry(.0035, .005, .44, 4), bark);
+      groove.position.set(.038 * Math.cos(a), 0, .038 * Math.sin(a)); log.add(groove);
+    }
   }
+  const coalMat = new THREE.MeshStandardMaterial({color: 0x64270c, emissive: 0xff4010, emissiveIntensity: .6, roughness: 1});
+  for (let i=0;i<15;i++) {
+    const coal=new THREE.Mesh(new THREE.DodecahedronGeometry(.025 + Math.random()*.02,0),coalMat);
+    const a=i*2.4; coal.position.set(Math.sin(a)*(.045+i*.009),.055,Math.cos(a)*(.045+i*.009)); g.add(coal);
+  }
+  let heat=1, goal=1;
   const flames = [];
   const colors = [0xff4a12, 0xff7a22, 0xffa83a, 0xffd36b];
   for (let i = 0; i < 7; i++) {
@@ -72,20 +190,33 @@ function campfire(add, at) {
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   const sparks = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffb35c, size: 0.025, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   g.add(sparks);
+  const smokeN=28,smokePos=new Float32Array(smokeN*3),smokeSeeds=Float32Array.from({length:smokeN},()=>Math.random());
+  const smokeGeo=new THREE.BufferGeometry();smokeGeo.setAttribute("position",new THREE.BufferAttribute(smokePos,3));
+  const pixels=new Uint8Array(32*32*4);
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+    const r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5),i=(y*32+x)*4;
+    pixels[i]=pixels[i+1]=pixels[i+2]=205;
+    pixels[i+3]=Math.round(255*Math.pow(Math.max(0,1-r),1.6));
+  }
+  const smokeMap=new THREE.DataTexture(pixels,32,32,THREE.RGBAFormat);smokeMap.magFilter=THREE.LinearFilter;smokeMap.minFilter=THREE.LinearFilter;smokeMap.needsUpdate=true;
+  const smoke=new THREE.Points(smokeGeo,new THREE.PointsMaterial({map:smokeMap,color:0x9b9388,size:.24,transparent:true,opacity:.22,depthWrite:false}));
+  smoke.frustumCulled=false;g.add(smoke);
   add(g);
 
-  return (t) => {
+  return { group:g,replace(mesh){g.remove(fallback);g.add(mesh);}, get heat(){return heat;}, setHeat(value){goal=value;}, tick(t,dt=1/60) {
+    heat += (goal-heat)*Math.min(1,dt*1.5);
     flames.forEach((f) => {
       const { h, a, r, seed } = f.userData;
       const k = 0.75 + 0.35 * Math.abs(Math.sin(t * 7 + seed)) + Math.sin(t * 19 + seed * 3) * 0.08;
-      f.scale.set(1, k, 1);
-      f.position.y = 0.12 + (h * k) / 2;
+      f.scale.set(.7+.3*heat, k*heat, .7+.3*heat);
+      f.position.y = 0.12 + (h * k * heat) / 2;
       f.rotation.x = Math.sin(t * 5 + seed) * 0.18;
       f.rotation.z = Math.cos(t * 4 + seed) * 0.18;
       f.position.x = Math.cos(a) * r + Math.sin(t * 6 + seed) * 0.01;
     });
 
-    light.intensity = 3 + Math.sin(t * 11) * 0.5 + Math.sin(t * 27) * 0.3;
+    light.intensity = heat*(3 + Math.sin(t * 11) * 0.5 + Math.sin(t * 27) * 0.3);
+    coalMat.emissiveIntensity=.15+heat*.65;
     for (let i = 0; i < n; i++) {
       const life = (t * 0.45 + seed[i]) % 1;
       pos[i * 3] = Math.sin(seed[i] * 40 + t) * 0.12 * life;
@@ -93,23 +224,38 @@ function campfire(add, at) {
       pos[i * 3 + 2] = Math.cos(seed[i] * 31 + t) * 0.12 * life;
     }
     geo.attributes.position.needsUpdate = true;
-    sparks.material.opacity = 0.9;
-  };
+    sparks.material.opacity = 0.9*heat;
+    for(let i=0;i<smokeN;i++){
+      const life=(t*.18+smokeSeeds[i])%1,spread=.04+life*.19;
+      smokePos[i*3]=life*.34+Math.sin(smokeSeeds[i]*40+t*.65)*spread;
+      smokePos[i*3+1]=.38+life*1.65;
+      smokePos[i*3+2]=Math.cos(smokeSeeds[i]*37+t*.43)*spread;
+    }
+    smokeGeo.attributes.position.needsUpdate=true;smoke.material.opacity=.22*heat;
+  }};
 }
 
 // ---------- lantern on a post ----------
 function lanternPost(add, at) {
   const g = new THREE.Group();
   g.position.copy(at);
+  const fallbackPost = new THREE.Group();g.add(fallbackPost);
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a321f, roughness: 0.95 });
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.7, 8), wood);
   post.position.y = 0.85;
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.04), wood);
   arm.position.set(-0.18, 1.62, 0);
-  g.add(post, arm);
+  fallbackPost.add(post, arm);
+  const brace=new THREE.Mesh(new THREE.BoxGeometry(.035,.36,.035),wood);
+  brace.position.set(-.10,1.45,0); brace.rotation.z=-.72; fallbackPost.add(brace);
+  const ironBand=new THREE.MeshStandardMaterial({color:0x242421,roughness:.7,metalness:.55});
+  for (const y of [.18,1.48,1.63]) {
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.027,10),ironBand);band.position.y=y;fallbackPost.add(band);
+  }
 
   const lamp = new THREE.Group();
   lamp.position.set(-0.32, 1.6, 0);
+  const fallbackLamp=new THREE.Group();lamp.add(fallbackLamp);
   const iron = new THREE.MeshStandardMaterial({ color: 0x1f1d1b, roughness: 0.6, metalness: 0.5 });
   const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 4), iron);
   chain.position.y = -0.06;
@@ -117,7 +263,7 @@ function lanternPost(add, at) {
   cap.position.y = -0.15;
   const glass = new THREE.Mesh(
     new THREE.CylinderGeometry(0.055, 0.055, 0.14, 12),
-    new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false })
+    new THREE.MeshStandardMaterial({ color: 0xffd3a1, emissive:0xffa951, emissiveIntensity:.6, transparent:true, opacity:.32, roughness:.16, metalness:.05, depthWrite:false })
   );
   glass.position.y = -0.25;
   const flame = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
@@ -129,19 +275,33 @@ function lanternPost(add, at) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.16, 0.008), iron);
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     bar.position.set(Math.cos(a) * 0.06, -0.25, Math.sin(a) * 0.06);
-    lamp.add(bar);
+    fallbackLamp.add(bar);
   }
-  lamp.add(chain, cap, glass, base);
+  for (const y of [-.17,-.32]) {
+    const band=new THREE.Mesh(new THREE.TorusGeometry(.057,.005,6,18),iron);band.rotation.x=Math.PI/2;band.position.y=y;fallbackLamp.add(band);
+  }
+  const bail=new THREE.Mesh(new THREE.TorusGeometry(.038,.005,6,14,Math.PI),iron);bail.position.y=-.10;fallbackLamp.add(bail);
+  fallbackLamp.add(chain, cap, glass, base);
+  let glazing=[glass.material];
   const light = new THREE.PointLight(0xffb066, 2.2, 4.5, 1.6);
   light.position.y = -0.25;
   lamp.add(light);
   g.add(lamp);
   add(g);
 
-  return (t) => {
-    lamp.rotation.z = Math.sin(t * 1.3) * 0.05; // sways in the breeze
-    light.intensity = 2.2 + Math.sin(t * 13) * 0.12;
-  };
+  let wind=0,goal=0,lit=true,lightLevel=1;
+  return {group:g,replace(postModel,lampModel){
+    g.remove(fallbackPost);g.add(postModel);lamp.remove(fallbackLamp);lamp.add(lampModel);
+    glazing=[];lampModel.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){if(/lantern glass/i.test(m.name)){m.emissive=new THREE.Color(0xffa951);m.emissiveIntensity=.25;m.transparent=true;m.depthWrite=false;glazing.push(m);}}});
+  },get wind(){return wind;},get lit(){return lit;},setWind(value){goal=value;},extinguish(){lit=false;goal=1;},relight(){lit=true;goal=0;},tick(t,dt=1/60) {
+    wind+=(goal-wind)*Math.min(1,dt*2);
+    lamp.rotation.z=Math.sin(t*(1.3+wind*1.8))*(.05+.20*wind);
+    lightLevel+=(Number(lit)-lightLevel)*Math.min(1,dt*7);
+    const brightness=lightLevel*(1-.45*wind)*(1+Math.sin(t*13)*.06+wind*Math.sin(t*23)*.24);
+    flame.visible=lightLevel>.03;
+    light.intensity=2.2*brightness;for(const m of glazing)m.emissiveIntensity=.6*brightness;
+    flame.scale.setScalar(.65+.35*brightness);
+  }};
 }
 
 // ---------- saguaro ----------
@@ -195,7 +355,7 @@ function cowSkull() {
 }
 
 // ---------- tumbleweed ----------
-function tumbleweed(add) {
+function tumbleweed(add, onPass) {
   // a tangle of random line segments inside a sphere
   const pts = [];
   for (let i = 0; i < 260; i++) {
@@ -210,17 +370,18 @@ function tumbleweed(add) {
   weed.visible = false;
   add(weed, false);
   let start = 8, dir = 1;
-  const z = -3.2, span = 6, speed = 1.1;
-  return (t) => {
+  const z = -2.9, span = 3.4, speed = 1.1;
+  return {group:weed,start(t){if(!weed.visible)start=t;},tick(t) {
     const p = (t - start) * speed;
     if (p < 0) return;
     if (p > span * 2) { start = t + 20 + Math.random() * 25; dir = -dir; weed.visible = false; return; }
+    if (!weed.visible) onPass?.();
     weed.visible = true;
     const x = dir * (p - span);
     weed.position.set(x, 0.28 + Math.abs(Math.sin(p * 2.2)) * 0.18, z);
     weed.rotation.z = -dir * p * 3.6;
     weed.rotation.x = p * 0.7;
-  };
+  }};
 }
 
 // ---------- hay bale ----------
@@ -258,4 +419,23 @@ function hayBale() {
     g.add(band);
   }
   return g;
+}
+
+function desertAnimal(add){
+  const g=new THREE.Group(), body=new THREE.Group(), fur=new THREE.MeshStandardMaterial({color:0x76604c,roughness:1}), earMat=new THREE.MeshStandardMaterial({color:0x9a7462,roughness:1}), eyeMat=new THREE.MeshBasicMaterial({color:0x15100b});
+  const ell=(mat,x,y,z,sx,sy,sz)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);body.add(m);return m;};
+  ell(fur,0,.14,0,.10,.13,.18);ell(fur,0,.24,.14,.077,.09,.095);
+  ell(fur,0,.16,-.18,.052,.05,.06);
+  for(const side of [-1,1]){
+    const e=ell(fur,side*.033,.38,.13,.027,.13,.027);e.rotation.z=side*.17;
+    const inner=ell(earMat,side*.033,.39,.152,.013,.10,.009);inner.rotation.z=side*.17;
+    ell(eyeMat,side*.059,.265,.194,.013,.014,.01);
+    ell(fur,side*.07,.035,.12,.038,.035,.07);ell(fur,side*.08,.055,-.075,.062,.05,.10);
+  }
+  g.add(body);g.visible=false;add(g,false);let start=-Infinity,dir=1;
+  return {group:g,start(t){if(g.visible)return;start=t;dir=Math.random()<.5?-1:1;g.visible=true;g.rotation.y=dir*Math.PI/2;g.position.set(-dir*2.9,0,-2.6)},stop(){g.visible=false;start=-Infinity},tick(t){
+    if(!g.visible)return;const p=(t-start)/5.5;
+    if(p>=1){g.visible=false;return}
+    g.position.x=dir*(-2.9+p*5.8);body.position.y=.16*Math.pow(Math.abs(Math.sin(p*12*Math.PI)),1.5);body.rotation.x=.16*Math.sin(p*24*Math.PI);
+  }};
 }

@@ -108,12 +108,24 @@
     #gear label{display:flex;align-items:center;gap:10px;min-height:41px;cursor:pointer}
     #gear input{accent-color:var(--ghost);width:17px;height:17px}
     #gear label:has(:disabled){opacity:.45}
+    #projection-toggle{position:fixed;left:22px;bottom:24px;z-index:12;background:#101a20ab;color:var(--bone);border:1px solid var(--line);border-radius:14px;padding:11px 14px;font-size:12px;letter-spacing:.015em;backdrop-filter:blur(8px)}
+    #projection-toggle:hover,#projection-toggle:focus-visible{border-color:var(--ghost);color:var(--ghost)}
+    #projection-audio{position:fixed;right:22px;bottom:24px;z-index:12;background:#101a20ab;color:var(--bone);border:1px solid var(--line);border-radius:14px;padding:11px 14px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .35s}
+    body.projection.controls-visible #projection-audio,body.projection #projection-audio:focus-visible{opacity:1;pointer-events:auto}
+    body.projection .gate.gone{display:none!important}
+    body.projection .brand,body.projection .status,body.projection #gear,body.projection .composer,body.projection .captions{display:none!important}
+    body.projection #projection-toggle{opacity:0;transition:opacity .35s;pointer-events:none}
+    body.projection.controls-visible #projection-toggle,body.projection #projection-toggle:focus-visible{opacity:1;pointer-events:auto}
+    body:not(.awake):not(.projection) #projection-toggle{bottom:20px}
+    @media(max-width:760px){#projection-toggle{left:12px;bottom:calc(92px + env(safe-area-inset-bottom));font-size:11px;padding:9px 12px}body.projection #projection-toggle{bottom:20px}}
   </style>
 </head>
 <body>
   <header class="brand"><h1>Bob</h1><p>the bone cowboy</p></header>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
+  <button id="projection-audio" hidden>Enable sound</button>
+  <button id="projection-toggle" hidden title="Offline projection mode">Projection mode</button>
   <details id="gear" hidden><summary>Outfit</summary><fieldset aria-label="Bob’s accessories"></fieldset></details>
   <div class="captions">
     <div class="you" id="you"></div>

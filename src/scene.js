@@ -9,18 +9,19 @@ import { addProps } from "./props.js";
 const GHOST = new THREE.Color(0x9dffd8);
 
 export function createStage() {
+  const low = new URLSearchParams(location.search).has("low");
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: "high-performance" });
   } catch {
     throw new Error("This browser or device can't start 3D graphics (WebGL). Try Chrome or Safari, and make sure hardware acceleration is on.");
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.setPixelRatio(low ? .8 : Math.min(window.devicePixelRatio, 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !low;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.prepend(renderer.domElement);
 
@@ -108,13 +109,14 @@ export function createStage() {
   scene.add(stars());
   const dust = dustMotes();
   scene.add(dust);
-  const propsTick = /[?&]noprops/.test(location.search) ? () => {} : addProps(scene);
+  const props = /[?&]noprops/.test(location.search) ? null : addProps(scene);
+  let projection = false;
 
   // ---------- post ----------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.5, 0.95);
-  if (!/[?&]nobloom/.test(location.search)) composer.addPass(bloom); // ?nobloom to rule it out
+  if (!low && !/[?&]nobloom/.test(location.search)) composer.addPass(bloom); // ?nobloom to rule it out
   composer.addPass(new OutputPass());
 
   // ---------- framing ----------
@@ -126,11 +128,12 @@ export function createStage() {
 
   function fit(height) {
     frame.height = height;
-    frame.look.set(0, height * (window.innerWidth < window.innerHeight ? 0.42 : 0.55), 0);
+    frame.look.set(0, height * (window.innerWidth < window.innerHeight ? 0.42 : 0.55), projection ? -.72 : 0);
     const portrait = window.innerWidth < window.innerHeight;
     // keep head-to-boots in view; pull back further on tall phone screens
     const vfov = THREE.MathUtils.degToRad(camera.fov);
-    frame.dist = (height * (portrait ? 1.69 : 1.3)) / 2 / Math.tan(vfov / 2);
+    frame.dist = (height * (portrait ? 1.69 : 1.3) * (projection ? 1.22 : 1)) / 2 / Math.tan(vfov / 2);
+    if(projection&&portrait)frame.dist=Math.max(frame.dist,4.65/(2*Math.tan(vfov/2)*camera.aspect)-.6);
   }
 
   function onResize() {
@@ -150,8 +153,8 @@ export function createStage() {
     focus += ((energy > 0.02 ? 1 : 0) - focus) * Math.min(1, dt * 0.8);
     const d = frame.dist * (1 - 0.06 * focus);
     camPos.set(
-      Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
-      frame.look.y + 0.15 - pointer.y * 0.15 + Math.sin(t * 0.21) * 0.04,
+      projection ? 0 : Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
+      frame.look.y + 0.15 - (projection?0:pointer.y * 0.15) + (projection?0:Math.sin(t * 0.21) * 0.04),
       d
     );
     camera.position.lerp(camPos, Math.min(1, dt * 2.5));
@@ -162,11 +165,18 @@ export function createStage() {
     pool.material.opacity = 0.16 + energy * 0.6;
     lantern.intensity = 30 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
     dust.userData.tick(t);
-    propsTick(t, dt);
-    composer.render(dt);
+    props?.tick(t, dt);
+    if(low)renderer.render(scene,camera);else composer.render(dt);
   }
 
-  return { THREE, scene, camera, renderer, fit, update, pointer, GHOST };
+  const ray = new THREE.Raycaster();
+  const hitProp = (e) => {
+    ray.setFromCamera(new THREE.Vector2(e.clientX / window.innerWidth * 2 - 1, 1 - e.clientY / window.innerHeight * 2), camera);
+    return props?.pick(ray);
+  };
+  return { THREE, scene, camera, renderer, fit, update, pointer, GHOST, props, hitProp,
+    setProjection(on) { projection=on; props?.setProjection(on); ring.visible=!on; pool.visible=!on; fit(frame.height); }
+  };
 }
 
 // ---------- props ----------

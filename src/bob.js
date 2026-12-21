@@ -1,9 +1,14 @@
 // Bob the Bone Cowboy — v13 "Dust & Brass" rebuild.
 import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import storyManifest from "./stories.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createStage } from "./scene.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars } from "./voice.js";
+import { loadCampsite } from "./campsite.js";
+import { loadPackedRig } from "./rig-loader.js";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording } from "./voice.js";
+import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
 const FBX_BASE = new URL(/* @vite-ignore */ "../models/", import.meta.url).href;
@@ -48,20 +53,31 @@ try { stage = createStage(); } catch (e) { window.bobFailed = true; window.bobFa
 const clock = new THREE.Clock();
 const clips = new Map();
 let bootClearance;
-let model, mixer, head, current = null, base = RIG;
+let model, mixer, head, jaw, jawClosed, jawOpening=0, modernRig=false, current = null, base = RIG;
 let state = "loading"; // loading | idle | thinking | talking | asleep
 let awake = false; // user has pressed "Wake Bob" (sound unlocked)
 let ears = null;
 let lastInteraction = performance.now();
 let lastSkit = 0, lastShift = 0, lastStory = 0;
 let linesQueued = 0;
+let projection = false, activity = null, controlsTimer = 0;
+// Accelerated local demo via ?projection=1&demo=1 (does not grant API access).
+const demo = new URLSearchParams(location.search).has("demo");
+const manual=new URLSearchParams(location.search).has("manual");
+const director = createIdleDirector({minGap:manual?99999:demo?2:13,maxGap:manual?99999:demo?4:30,pace:demo?.35:1});
+const pickStory=createStoryPicker(storyManifest);
+let soundWanted=false;
+const audioBtn=$("projection-audio");
+const projectionBtn = $("projection-toggle");
+if(new URLSearchParams(location.search).has("projection"))setCloudAllowed(false);
 
-const STATUS = { wandering: "Wanderin'", loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'" };
+
+const STATUS = { wandering: "Wanderin'", loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'", activity: "Explorin'" };
 function setState(s) {
   state = s;
   const shown = s === "idle" && ears?.on ? "listening" : s;
   ui.status.dataset.s = shown;
-  ui.statusText.textContent = STATUS[shown];
+  ui.statusText.textContent = STATUS[shown] || "Explorin'";
 }
 
 // ---------- loading ----------
@@ -103,6 +119,9 @@ async function loadClip(name) {
 }
 
 async function loadRig() {
+  if(!new URLSearchParams(location.search).has("legacy")){
+    try{await loadProjectionRig();return;}catch(e){console.warn("Refitted rig unavailable; using original",e);}
+  }
   const fbx = await loader.loadAsync(url(RIG), (e) => {
     if (e.total) ui.bar.style.width = Math.round((e.loaded / e.total) * 100) + "%";
     ui.loadMsg.textContent = `Diggin' him up… ${(e.loaded / 1048576).toFixed(1)} MB`;
@@ -151,6 +170,38 @@ async function loadRig() {
   if (fbx.animations?.[0]) { fbx.animations[0].name = RIG; clips.set(RIG, prepClip(fbx.animations[0])); }
   setBase(RIG, 0.3); // he waves until his idle loop arrives
   if (!/[?&]nohat/.test(location.search)) bootClearance = dressOutlaw(model);
+}
+
+// The Blender export includes its own clothes, 50 bones and retargeted clips.
+async function loadProjectionRig(){
+  const loader=new GLTFLoader();
+  const packed=await loadPackedRig(FBX_BASE,(received,total)=>{
+    ui.bar.style.width=Math.round(received/total*100)+"%";
+    ui.loadMsg.textContent="Diggin' up the refitted cowboy…";
+  });
+  const gltf=await loader.parseAsync(packed,FBX_BASE);
+  const root=gltf.scene;
+  const boneList=[];root.traverse(o=>{if(o.isBone)boneList.push(o);});
+  const newJaw=boneList.find(o=>o.name.endsWith("Jaw"));
+  if(!newJaw||!gltf.animations.some(a=>a.name==="Idle")||!gltf.animations.some(a=>a.name==="Walking"))throw Error("Incomplete refitted rig");
+  const container=new THREE.Group();container.add(root);
+  // glTF exporter uses metre-scale Blender coordinates with Y up.
+  root.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(root);
+  const h=box.max.y-box.min.y;
+  if(!Number.isFinite(h)||h<.8||h>3)throw Error("Unexpected rig height: "+h);
+  // Keep the rig's original animation data and transform, normalizing only the wrapper.
+  root.scale.multiplyScalar(1.8/h);
+  root.position.set(-(box.max.x+box.min.x)*.5*1.8/h,-box.min.y*1.8/h,-(box.max.z+box.min.z)*.5*1.8/h);
+  root.updateMatrixWorld(true);
+  const rim={uRim:{value:.18},uRimColor:{value:stage.GHOST.clone()}};
+  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;for(const mat of (Array.isArray(o.material)?o.material:[o.material]))ghostRim(mat,rim);}});
+  head=boneList.find(o=>o.name.endsWith("Head"));jaw=newJaw;jawClosed=jaw.quaternion.clone();
+  model=container;home.copy(container.position);model.userData.rim=rim;
+  mixer=new THREE.AnimationMixer(model);stage.scene.add(model);stage.fit(1.8);
+  gltf.animations.forEach(a=>clips.set(a.name,a));
+  modernRig=true;rigInfo="Blender refit • "+boneList.length+" bones";sizeInfo="1.8m normalized";
+  setBase(IDLE,0);
 }
 
 let sizeInfo = "", rigInfo = "";
@@ -347,11 +398,13 @@ function ghostRim(mat, uniforms) {
 
 // Moves stream in after the rig, one at a time; anything not loaded yet is
 // simply skipped until it arrives.
-const PREFETCH = ANIMS; // each move is well under 1 MB, so grab them all
+const priority = ["Idle", "Walking", "Looking Around", "Shrugging", "Sitting", "Breathing Idle"];
+const PREFETCH = [...priority, ...ANIMS.filter(name=>!priority.includes(name))];
 const loading = new Set();
 let fetchChain = Promise.resolve();
 function ensure(name) {
   if (clips.has(name)) return true;
+  if (modernRig) return false;
   if (!loading.has(name) && ANIMS.includes(name)) {
     loading.add(name);
     showBg();
@@ -362,7 +415,7 @@ function ensure(name) {
 function showBg() {
   ui.bgLoad.textContent = loading.size ? `· learnin' ${loading.size} move${loading.size > 1 ? "s" : ""}` : "";
 }
-function loadRest() { PREFETCH.forEach(ensure); }
+function loadRest() { if(!modernRig)PREFETCH.forEach(ensure); }
 
 // ---------- animation ----------
 function play(name, { once = false, fade = 0.45 } = {}) {
@@ -382,9 +435,10 @@ function play(name, { once = false, fade = 0.45 } = {}) {
   current = a;
   if (!once) return Promise.resolve(true);
   return new Promise((res) => {
-    const on = (e) => { if (e.action === a) { mixer.removeEventListener("finished", on); res(true); } };
-    mixer.addEventListener("finished", on);
-    setTimeout(() => res(false), (clip.duration + 2) * 1000);
+    const done=ok=>{mixer.removeEventListener("finished",on);clearTimeout(timer);res(ok);};
+    const on=e=>{if(e.action===a)done(true);};
+    const timer=setTimeout(()=>done(false),(clip.duration+2)*1000);
+    mixer.addEventListener("finished",on);
   });
 }
 
@@ -430,7 +484,9 @@ function hideCaption(delay = 2600) {
 }
 
 let gestureLoop = 0;
-function say(text) {
+function say(text, { cloud = false } = {}) {
+  // The only paid-speech path is a deliberately requested cloud conversation.
+  cloud = !!cloud && !projection;
   linesQueued++;
   return speak(text, () => {
     if (sitting) { sitting = false; walk.zTarget = 0; }
@@ -444,7 +500,7 @@ function say(text) {
     if (text.split(/\s+/).length > 14) {
       gestureLoop = setInterval(() => { if (state === "talking" && current === mixer.clipAction(clips.get(base))) gesture("Shrugging"); }, 4200);
     }
-  }).then(() => {
+  }, { cloud }).then(() => {
     if (--linesQueued > 0) return;
     clearInterval(gestureLoop);
     hideCaption();
@@ -460,7 +516,10 @@ function say(text) {
 // ---------- conversation ----------
 async function hear(text, typed = false) {
   text = text.trim();
-  if (!text) return;
+  // Projection cannot issue paid requests; normal voice requires Bob's wake word.
+  if (!text || !mayUseCloud({projection, typed, text})) return;
+  if (activity) stopWorldActivity();
+  if (!typed && !addressedSpeech(text)) return;
   lastInteraction = performance.now();
   ui.you.textContent = `“${text}”`;
   ui.you.classList.add("show");
@@ -497,7 +556,7 @@ async function hear(text, typed = false) {
       : "Dang. Lost my line to the other side for a second there. Try me again?";
   }
   clearTimeout(filler);
-  await say(reply);
+  await say(reply, {cloud: true});
 }
 
 async function sleep() {
@@ -576,11 +635,14 @@ function wander() {
 function updateWalk(dt) {
   if (!model) return;
   walk.yaw += (walk.yawTarget - walk.yaw) * Math.min(1, dt * 5);
-  if (walk.active) {
+  if (walk.active && activity) {
+    const dx=walk.target-walk.x, dz=walk.zTarget-walk.z, len=Math.hypot(dx,dz);
+    const k=len ? Math.min(1,WALK_SPEED*dt/len):0;walk.x+=dx*k;walk.z+=dz*k;
+  } else if (walk.active) {
     const d = walk.target - walk.x, step = WALK_SPEED * dt;
     walk.x += Math.abs(d) <= step ? d : Math.sign(d) * step;
   }
-  const dz = walk.zTarget - walk.z, zstep = 0.45 * dt; // step back onto / off the bale
+  const dz = walk.zTarget - walk.z, zstep = activity ? 0 : 0.45 * dt; // projection moves on both axes
   walk.z += Math.abs(dz) <= zstep ? dz : Math.sign(dz) * zstep;
   model.position.y = home.y;
   if (bootClearance) model.position.y += bootClearance();
@@ -613,6 +675,17 @@ function standUp() {
 // ---------- idle life ----------
 function idleTick() {
   if (!model || state !== "idle" || linesQueued > 0) return;
+  if (projection) {
+    if (sitting) { if (performance.now() > sitUntil) standUp(); return; }
+    const rule=director.next(performance.now()/1000,!!stage.props&&!wandering,kind=>{
+      const spec=EVENT_RULES[kind];
+      if(!stage.props.available(kind)||(kind==="coffee"&&!modernRig))return false;
+      if(kind==="story"&&(!modernRig||!soundWanted||!recordingReady()))return false;
+      return (!spec.stand||ensure("Walking"))&&(!spec.clip||ensure(spec.clip))&&(!spec.gesture||ensure(spec.gesture));
+    });
+    if (rule) startWorldActivity(rule);
+    return; // no autonomous cloud speech; projection director is the sole scheduler
+  }
   const now = performance.now();
   const quiet = now - lastInteraction;
 
@@ -646,6 +719,199 @@ function idleTick() {
   }
 }
 setInterval(idleTick, 1000);
+
+// ---------- cost-free world behaviors ----------
+// Movement is a local, finite state machine. All timers live in the frame loop;
+// there are no model requests for planning or animation.
+function faceYaw(angle) {
+  // choose shortest path from the current turn
+  walk.yawTarget=walk.yaw+Math.atan2(Math.sin(angle-walk.yaw),Math.cos(angle-walk.yaw));
+}
+function facePoint(point) { if(point)faceYaw(Math.atan2(point.x-walk.x,point.z-walk.z)); }
+function arrived(x,z) { return Math.hypot(x-walk.x,z-walk.z)<.035; }
+function turned(){return Math.abs(walk.yawTarget-walk.yaw)<.12;}
+function startWorldActivity(rule) {
+  if(!projection||activity||state!=="idle"||!stage.props)return;
+  const now=performance.now()/1000;
+  activity={...rule,phase:rule.stand?"turn":"react",started:now,until:now+rule.hold,restored:false};
+  const a=activity;
+  stage.props.event(rule.kind);
+  setState("activity");ui.statusText.textContent=rule.label;
+  if(rule.stand){
+    facePoint(new THREE.Vector3(rule.stand[0],0,rule.stand[1]));setBase(IDLE,.25);
+  }else if(rule.kind==="nap"){
+    a.phase="nap";a.until=now+rule.hold;setBase("Sleeping Idle",1.5);
+  }else if(rule.kind==="story"){
+    a.phase="story";const story=pickStory();a.story=story.id;a.until=now+story.duration+12;
+    setBase("Talking",.55);
+    playRecording(story.file,{onStart:duration=>{if(activity===a){a.until=performance.now()/1000+duration+1;}}}).then(()=>{if(activity===a)a.until=performance.now()/1000+.35;});
+  }else{
+    if(rule.gesture)gesture(rule.gesture,.35);
+    if(rule.kind==="thunder"&&soundWanted)playRecording("thunder.mp3",{speech:false});
+  }
+}
+function stopWorldActivity(resetPosition=false){
+  if(!activity)return;
+  stage.props?.restore(activity.kind);
+  if(activity.kind==="story"){stopRecording();hideCaption(0);}
+  activity=null;walk.active=false;
+  if(resetPosition){walk.x=walk.z=0;}
+  walk.target=walk.x;walk.zTarget=walk.z;faceYaw(0);
+  if(state==="activity"){setState("idle");setBase(IDLE,.35);}
+}
+function tickWorldActivity(now){
+  for(const event of stage.props?.drain()||[]){
+    if(!projection||manual)continue;
+    // Keep essential prop events, but don't queue stale passing animals/weeds.
+    if(event==="lantern"&&activity?.kind!=="lantern")director.request(event);
+    else if(!activity&&Math.abs(walk.x)<.15&&Math.abs(walk.z)<.15)director.request(event);
+  }
+  if(!activity)return;
+  const a=activity;
+  if(!projection||now-a.started>100){stopWorldActivity(true);director.defer(now);return;}
+  if(a.phase==="turn"&&turned()){
+    walk.target=a.stand[0];walk.zTarget=a.stand[1];walk.active=true;setBase("Walking",.35);a.phase="approach";
+  }else if(a.phase==="approach"&&arrived(...a.stand)){
+    walk.active=false;facePoint(stage.props.target(a.target));setBase(IDLE,.4);a.phase="face";
+  }else if(a.phase==="face"&&turned()){
+    if(a.seated){setBase("Sitting",1.15);a.phase="sit-down";a.until=now+1.5;}
+    else{a.phase="inspect";a.until=now+a.hold;a.reachStart=now;}
+  }else if(a.phase==="sit-down"&&now>=a.until){
+    a.phase="inspect";a.until=now+a.hold;a.reachStart=now;
+  }else if(a.phase==="inspect"){
+    if(a.kind==="lantern"&&!a.restored&&now>a.reachStart+1.65){stage.props.restore("lantern");a.restored=true;}
+    if(a.kind==="coffee"&&now>=a.until){stage.props.resetCup();}
+    if(now>=a.until){
+      if(a.seated){setBase(IDLE,1.2);a.phase="stand-up";a.until=now+1.35;}
+      else{facePoint(new THREE.Vector3(0,0,0));a.phase="return-turn";}
+    }
+  }else if(a.phase==="stand-up"&&now>=a.until){
+    facePoint(new THREE.Vector3(0,0,0));a.phase="return-turn";
+  }else if(a.phase==="return-turn"&&turned()){
+    walk.target=0;walk.zTarget=0;walk.active=true;setBase("Walking",.35);a.phase="return";
+  }else if(a.phase==="return"&&arrived(0,0)){
+    walk.active=false;faceYaw(0);setBase(IDLE,.4);a.phase="home-turn";
+  }else if(a.phase==="home-turn"&&turned()){
+    walk.x=walk.z=0;stopWorldActivity();director.defer(now);
+  }else if(a.phase==="nap"&&now>=a.until){
+    a.phase="waking";const waking=clips.get("Waking");a.until=now+(waking?.duration||2);play("Waking",{once:true,fade:.6});
+  }else if(a.phase==="waking"&&now>=a.until){
+    a.phase="wake-stand";a.until=now+1.3;setBase(IDLE,1.3);
+  }else if(["react","story","wake-stand"].includes(a.phase)&&now>=a.until){
+    stopWorldActivity();director.defer(now);
+  }
+}
+// Rigid two-bone reaches, layered over the existing idle clip. Save and restore
+// local rotations on each animation frame so additive rotations never accumulate.
+const overlay = new Map();
+function clearReach(){for(const [bone,q] of overlay)bone.quaternion.copy(q);overlay.clear();}
+function findJoint(name){let joint;model?.traverse(o=>{if(!joint&&o.isBone&&o.name.endsWith(name))joint=o;});return joint;}
+let reachJoints={};
+function aimBone(bone,child,dest,weight){
+  if(!bone||!child||!bone.parent)return;
+  const from=bone.getWorldPosition(new THREE.Vector3()), to=child.getWorldPosition(new THREE.Vector3());
+  const v=to.sub(from).normalize(),d=dest.clone().sub(from).normalize();
+  if(!Number.isFinite(v.dot(d))||v.lengthSq()<.1||d.lengthSq()<.1)return;
+  const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  const delta=new THREE.Quaternion().setFromUnitVectors(v,d);
+  const local=parent.clone().invert().multiply(delta).multiply(parent);
+  overlay.set(bone,bone.quaternion.clone());
+  bone.quaternion.slerp(local.multiply(bone.quaternion.clone()),weight);
+  model.updateMatrixWorld(true);
+}
+function reachHand(side,target,weight){
+  let r=reachJoints[side];
+  if(!r)r=reachJoints[side]={upper:findJoint(side+"Arm"),fore:findJoint(side+"ForeArm"),hand:findJoint(side+"Hand")};
+  if(!r.upper||!r.fore||!r.hand)return;
+  const start=r.upper.getWorldPosition(new THREE.Vector3()), elbow=r.fore.getWorldPosition(new THREE.Vector3()), hand=r.hand.getWorldPosition(new THREE.Vector3());
+  const upperLen=start.distanceTo(elbow),foreLen=elbow.distanceTo(hand);
+  if(upperLen<.02||foreLen<.02)return;
+  const dir=target.clone().sub(start), distance=Math.min(upperLen+foreLen-.025,Math.max(Math.abs(upperLen-foreLen)+.025,dir.length()));
+  dir.normalize();
+  const along=(upperLen*upperLen-foreLen*foreLen+distance*distance)/(2*distance);
+  const bend=Math.sqrt(Math.max(.00001,upperLen*upperLen-along*along));
+  const pole=new THREE.Vector3(side==="Left"?1:-1,-.55,0).applyQuaternion(model.quaternion);
+  pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+  const desiredElbow=start.clone().addScaledVector(dir,along).addScaledVector(pole,bend);
+  aimBone(r.upper,r.fore,desiredElbow,weight);
+  aimBone(r.fore,r.hand,start.clone().addScaledVector(dir,distance),weight);
+}
+function applyWorldReach(now){
+  if(!activity||activity.phase!=="inspect"||!activity.reach)return;
+  const point=stage.props?.target(activity.target);if(!point)return;
+  const a=activity,weight=Math.max(0,Math.min(1,(now-a.reachStart)/.8,(a.until-now)/.75))*.90;
+  if(a.kind==="coffee"){
+    const homeGrip=stage.props.cupGrip(),hand=findJoint("RightHand");
+    if(!homeGrip||!hand||!jaw)return;
+    const elapsed=now-a.reachStart,forward=new THREE.Vector3(0,0,1).applyQuaternion(model.quaternion);
+    const chin=jaw.getWorldPosition(new THREE.Vector3()).addScaledVector(forward,.17);
+    const sip=chin.clone().addScaledVector(forward,.12);sip.y-=.085;
+    const smooth=t=>{const q=THREE.MathUtils.clamp(t,0,1);return q*q*(3-2*q);};
+    const lift=smooth((elapsed-1.5)/1.5)*(1-smooth((elapsed-4.9)/1.7));
+    const target=homeGrip.clone().lerp(sip,lift);
+    const reachWeight=elapsed<1.5?smooth(elapsed/.9):elapsed>6.8?1-smooth((elapsed-6.8)/.9):1;
+    reachHand("Right",target,reachWeight);
+    if(elapsed>=1.5&&elapsed<6.8){
+      const tilt=.85*smooth((elapsed-3.1)/.65)*(1-smooth((elapsed-4.35)/.55));
+      // Spill the coffee through his ribs at the funniest point of the sip.
+      const drip=tilt>.50?findJoint("Spine2")?.getWorldPosition(new THREE.Vector3()).addScaledVector(forward,.13):null;
+      stage.props.holdCup(hand.getWorldPosition(new THREE.Vector3()),walk.yaw,tilt,drip,lift);
+    }else if(elapsed>=6.8)stage.props.resetCup();
+    return;
+  }
+  if(a.reach==="both"){
+    // Hands hover safely on the near side of the flame, with occasional rubbing.
+    const wave=Math.sin(now*2.5)*.035;
+    const near=new THREE.Vector3(walk.x-point.x,0,walk.z-point.z).normalize();
+    const warm=point.clone().addScaledVector(near,.38);warm.y+=.03;
+    const lateral=new THREE.Vector3(near.z,0,-near.x);
+    reachHand("Left",warm.clone().addScaledVector(lateral,-.10+wave),weight);
+    reachHand("Right",warm.clone().addScaledVector(lateral,.10-wave),weight);
+  }else reachHand("Right",point,weight);
+}
+function showProjectionControl(){
+  document.body.classList.add("controls-visible");clearTimeout(controlsTimer);
+  controlsTimer=setTimeout(()=>document.body.classList.remove("controls-visible"),2300);
+}
+function setProjection(on, full=false){
+  if(on && (state==="talking"||state==="thinking"||wandering||linesQueued))return false;
+  projection=!!on;setCloudAllowed(!projection);stage.setProjection(projection);
+  document.body.classList.toggle("projection",projection);
+  projectionBtn.textContent=projection?"Exit projection (Esc)":"Projection mode";
+  projectionBtn.hidden=false;audioBtn.hidden=!projection;
+  if(projection){
+    ears?.set(false);if(sitting)standUp();
+    director.reset(performance.now()/1000);
+    ui.gate.classList.add("gone");showProjectionControl();
+    if(full && document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});
+  }else{
+    stopRecording();stopWorldActivity(true);soundWanted=false;audioBtn.textContent="Enable sound";
+    if(!awake){ui.gate.classList.remove("gone");ui.ready.hidden=false;}
+    if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+  }
+  return true;
+}
+async function enableProjectionSound(){
+  try{await unlockAudio();if(!projection)return;soundWanted=recordingReady();audioBtn.textContent=soundWanted?"Mute sound":"Enable sound";}
+  catch(e){console.warn("Sound is locked",e);}
+}
+projectionBtn.addEventListener("click",()=>{if(setProjection(!projection,true)&&projection)enableProjectionSound();});
+audioBtn.addEventListener("click",()=>{
+  if(soundWanted){soundWanted=false;stopRecording();audioBtn.textContent="Enable sound";}
+  else enableProjectionSound();
+});
+window.addEventListener("pointermove",()=>{if(projection)showProjectionControl();});
+window.addEventListener("keydown",e=>{if(projection && e.key==="Escape")setProjection(false);});
+stage.renderer.domElement.addEventListener("pointerdown",e=>{
+  if(!projection)return;
+  showProjectionControl();
+  const kind=stage.hitProp(e);
+  if(kind)director.request(kind);
+});
+window.bobProjection={
+  trigger(kind){if(projection)director.request(kind);},
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,sound:soundWanted,story:activity?.story||null,clip:base};}
+};
 
 // ---------- arm fix ----------
 // This skeleton's wide pelvis and long arms make Mixamo's poses sink the hands
@@ -681,20 +947,36 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
   const energy = voiceLevel();
+  clearReach();
   mixer?.update(dt);
   updateWalk(dt);
+  const now=performance.now()/1000;tickWorldActivity(now);
 
-  if (head && state !== "asleep" && state !== "wandering") {
+  if (head && state !== "asleep" && state !== "wandering" && activity?.phase!=="nap" && activity?.phase!=="waking") {
     // follow the visitor with his eyes(ockets); nod along when he talks
     const talking = state === "talking";
-    const ty = talking ? 0 : stage.pointer.x * 0.45;
-    const tp = (talking ? 0 : stage.pointer.y * 0.2) + Math.sin(t * 9) * energy * 0.12;
+    let ty = talking || projection ? 0 : stage.pointer.x * 0.45;
+    let tp = (talking || projection ? 0 : stage.pointer.y * 0.2) + Math.sin(t * 9) * energy * 0.12;
+    if(activity?.target && ["inspect","react"].includes(activity.phase)){
+      const p=stage.props?.target(activity.target);
+      if(p){const d=p.sub(head.getWorldPosition(new THREE.Vector3()));
+        ty=THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(d.x,d.z)-walk.yaw),Math.cos(Math.atan2(d.x,d.z)-walk.yaw)),-.65,.65);
+        tp=THREE.MathUtils.clamp(-Math.atan2(d.y,Math.hypot(d.x,d.z)),-.48,.48);
+      }
+    }
     yaw += (ty - yaw) * Math.min(1, dt * 3);
     pitch += (tp - pitch) * Math.min(1, dt * 6);
     look.set(pitch, yaw, Math.sin(t * 4.3) * energy * 0.06);
-    head.quaternion.multiply(lookQ.setFromEuler(look));
+    overlay.set(head,head.quaternion.clone());head.quaternion.multiply(lookQ.setFromEuler(look));
   }
   if (model && state !== "asleep") spreadArms();
+  applyWorldReach(now);
+  if(jaw&&jawClosed){
+    const speaking=state==="talking"||recordingSpeaking();
+    const target=speaking?Math.min(1,Math.max(0,(energy-.025)*1.55)):0;
+    jawOpening+=(target-jawOpening)*Math.min(1,dt*(target>jawOpening?19:12));
+    jaw.quaternion.copy(jawClosed).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),jawOpening*.47));
+  }
   if (model) model.userData.rim.uRim.value = 0.18 + energy * 0.8 + Math.sin(t * 1.3) * 0.05;
 
   stage.update(dt, t, energy);
@@ -752,12 +1034,16 @@ async function boot() {
   try {
     frame();
     ui.loadMsg.textContent = "Diggin' him up…";
+    const camp=stage.props?loadCampsite().then(pack=>stage.props.installCampsite(pack)).catch(e=>{console.warn("Campsite asset pack unavailable; using built-in props",e);return false;}):Promise.resolve(false);
     await loadRig();
+    await camp;
     window.bobBooted = true;
     setState("idle");
     ui.loading.hidden = true;
     ui.ready.hidden = false;
+    projectionBtn.hidden=false;
     loadRest();
+    if(new URLSearchParams(location.search).has("projection"))setProjection(true,false);
   } catch (e) {
     fail(e);
   }
@@ -783,11 +1069,11 @@ if (/[?&]debug/.test(location.search)) {
 }
 
 // ?sit sits him on the bale as soon as the pose has loaded.
-if (/[?&]sit/.test(location.search)) {
+if (!Q.has("projection") && /[?&]sit/.test(location.search)) {
   const go = setInterval(() => { if (clips.has("Sitting") && state === "idle") { clearInterval(go); setTimeout(() => sit(600000), 2000); } }, 500);
 }
 // ?wander sends him for a stroll as soon as his Walking move has loaded.
-if (/[?&]wander/.test(location.search)) {
+if (!Q.has("projection") && /[?&]wander/.test(location.search)) {
   const go = setInterval(() => { if (clips.has("Walking") && state === "idle") { clearInterval(go); setTimeout(wander, 2500); } }, 500);
 }
 

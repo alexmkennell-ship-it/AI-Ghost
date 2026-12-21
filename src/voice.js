@@ -8,6 +8,8 @@ let ctx = null;
 let analyser = null;
 let meter = null;
 let level = 0; // smoothed 0..1 loudness of whatever Bob is saying right now
+let cloudAllowed=true;
+export function setCloudAllowed(allowed){cloudAllowed=!!allowed;}
 let fakeTalk = 0; // >0 while the browser's built-in voice is talking (no analyser available)
 
 /** Must run inside a real tap/click so the browser allows sound. */
@@ -49,6 +51,7 @@ export function voiceLevel() {
 const history = [];
 
 export async function ask(prompt) {
+  if(!cloudAllowed)throw new Error("Cloud conversation disabled in projection mode");
   history.push({ role: "user", content: prompt });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 25000);
@@ -84,9 +87,11 @@ let queue = Promise.resolve();
  * Queue a line for Bob to say. Lines never get dropped; they play in order.
  * onStart(text) fires when this line actually begins.
  */
-export function speak(text, onStart) {
-  const pending = ctx && text ? fetchTTS(text).catch((e) => e) : null; // start downloading now
-  const run = () => speakNow(text, onStart, pending).catch((e) => console.warn("speak failed", e));
+export function speak(text, onStart, { cloud = false } = {}) {
+  // Explicit opt-in only. Idle lines never request paid speech.
+  cloud=!!cloud && cloudAllowed;
+  const pending = cloud && ctx && text ? fetchTTS(text).catch((e) => e) : null;
+  const run = () => (cloud ? speakNow(text, onStart, pending) : browserVoice(text, onStart, true)).catch((e) => console.warn("speak failed", e));
   queue = queue.then(run, run);
   return queue;
 }
@@ -113,7 +118,7 @@ async function speakNow(text, onStart, pending) {
     buf = await ctx.decodeAudioData(data);
   } catch (e) {
     console.warn("TTS unavailable, using browser voice:", e.message);
-    return browserVoice(text, onStart);
+    return browserVoice(text, onStart, true);
   }
   onStart?.(text);
   await new Promise((resolve) => {
@@ -125,7 +130,7 @@ async function speakNow(text, onStart, pending) {
   });
 }
 
-function browserVoice(text, onStart) {
+function browserVoice(text, onStart, localOnly = true) {
   return new Promise((resolve) => {
     let started = false, finished = false;
     const est = 900 + text.length * 60; // rough speaking time
@@ -137,8 +142,10 @@ function browserVoice(text, onStart) {
     setTimeout(done, est + 8000);
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
-    const voices = speechSynthesis.getVoices();
+    const voices = speechSynthesis.getVoices().filter(v => !localOnly || v.localService === true);
     u.voice = voices.find((v) => /en-US/.test(v.lang) && /male|daniel|fred|alex|guy/i.test(v.name)) || voices.find((v) => /^en/.test(v.lang)) || null;
+    // Never fall back to an unspecified potentially network-backed voice.
+    if (!u.voice || !ctx) { begin(); setTimeout(done, est); return; }
     u.pitch = 0.55;
     u.rate = 0.9;
     u.onstart = begin;
@@ -183,4 +190,40 @@ export function createEars({ onHeard, onState }) {
     set(v) { want = v; sync(); },
     pause(v) { paused = v; sync(); },
   };
+}
+
+// Static recordings, decoded from the site's own bundled assets. The projection
+// player has no knowledge of WORKER_URL or speech-synthesis services.
+let recordedSource=null,recordingToken=0,recordingActive=false,recordedEffect=null;
+const recordedBuffers=new Map();
+export function recordingReady(){return ctx?.state==="running";}
+export function recordingSpeaking(){return recordingActive;}
+export function stopRecording(){
+  recordingToken++;recordingActive=false;
+  for(const src of [recordedSource,recordedEffect]){try{src?.stop();}catch{}}
+  recordedSource=null;recordedEffect=null;level=0;
+}
+export async function playRecording(file,{speech=true,onStart}={}){
+  if(!recordingReady()||!(/^[a-z-]+\.mp3$/.test(file)))return false;
+  const token=recordingToken;
+  let buf=recordedBuffers.get(file);
+  try{
+    if(!buf){
+      const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
+      if(url.origin!==location.origin)throw new Error("Local recordings only");
+      const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");
+      buf=await ctx.decodeAudioData(await response.arrayBuffer());
+      // Avoid starting an asynchronous recording after projection exited.
+      if(token!==recordingToken)return false;
+      recordedBuffers.set(file,buf);
+    }
+    if(token!==recordingToken||!recordingReady())return false;
+    return await new Promise(resolve=>{
+      const src=ctx.createBufferSource();src.buffer=buf;
+      if(speech){recordedSource=src;recordingActive=true;src.connect(analyser);}
+      else{recordedEffect=src;const gain=ctx.createGain();gain.gain.value=.25;src.connect(gain);gain.connect(ctx.destination);}
+      src.onended=()=>{if(recordedSource===src){recordedSource=null;recordingActive=false;}if(recordedEffect===src)recordedEffect=null;resolve(true);};
+      src.start();onStart?.(buf.duration);
+    });
+  }catch(e){console.warn("Local recording unavailable",e);return false;}
 }

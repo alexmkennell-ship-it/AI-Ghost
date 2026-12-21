@@ -1,2 +1,7 @@
 node_modules/
 dist/
+
+*.blend1
+*.blend2
+
+models/bob-projection.glb
