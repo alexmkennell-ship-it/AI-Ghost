@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=camp-props-1";
+import { createStage } from "./scene.js?v=camp-props-2";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
 import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording } from "./voice.js";

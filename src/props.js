@@ -25,7 +25,7 @@ export function addProps(scene) {
   add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
   const skull = add(cowSkull());
   skull.scale.setScalar(0.95);
-  skull.position.set(-2.14, 0, 0.06);
+  skull.position.set(-1.85, 0, -.12);
   skull.rotation.y = -1.15;
   const weed = tumbleweed(add, () => events.push("tumbleweed"));
   targets.weed = weed.group;

@@ -1,1 +1,1 @@
-import "./bob.js?v=camp-props-1";
+import "./bob.js?v=camp-props-2";
