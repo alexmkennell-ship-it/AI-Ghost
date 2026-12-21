@@ -9,8 +9,9 @@ import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
 import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording } from "./voice.js";
 import {planRoute,seatRoute,inside} from "./navigation.js";
-import {readStudio,emptyStudio,ROUTINES,samplePose} from "./studio-data.js";
-import {createStudio} from "./studio.js";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=pose-polish-1";
+import {firePoseTime} from "./studio-presets.js";
+import {createStudio} from "./studio.js?v=pose-polish-1";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -64,7 +65,7 @@ let lastInteraction = performance.now();
 let lastSkit = 0, lastShift = 0, lastStory = 0;
 let linesQueued = 0;
 let projection = false, activity = null, controlsTimer = 0;
-let studioData;try{studioData=readStudio(localStorage);}catch{studioData=emptyStudio();}
+let studioData;try{studioData=readStudio(localStorage);}catch{studioData=defaultStudio();}
 let studio=null,studioActive=false,studioPreview=null,poseDraft=null;
 const interactionDefaults={home:{x:0,z:0,yaw:0},lantern:{x:.72,z:-1.12,yaw:null}};
 function interactionPoint(kind){
@@ -874,6 +875,7 @@ function currentPose(now){
   if(activity){
     if(!["inspect","react","nap","story"].includes(activity.phase))return {};
     kind=activity.kind;time=now-(activity.reachStart??activity.started);
+    if(kind==="fire")time=firePoseTime(time,activity.hold);
   }else if(state!=="idle"||walk.active)return {};
   if(!projection)return {};
   return samplePose(studioData,kind,time);
@@ -954,7 +956,7 @@ function applyWorldReach(now){
   }
   if(a.reach==="both"){
     // Hands hover safely on the near side of the flame, with occasional rubbing.
-    const wave=Math.sin(now*2.5)*.035;
+    const wave=Math.sin((studioActive&&studioPreview?studioPreview.time:now-a.reachStart)*2.5)*.035;
     const near=new THREE.Vector3(walk.x-point.x,0,walk.z-point.z).normalize();
     const warm=point.clone().addScaledVector(near,.38);warm.y+=.03;
     const lateral=new THREE.Vector3(near.z,0,-near.x);

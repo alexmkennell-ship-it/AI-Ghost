@@ -1,4 +1,4 @@
-import {emptyStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js";
+import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=pose-polish-1";
 
 const titles={idle:"Standing idle",fire:"Warm hands / bench",coffee:"Drink coffee / chair",lantern:"Relight lantern",nap:"Nap",story:"Tell a story",thunder:"Thunder reaction",wildlife:"Wildlife reaction",tumbleweed:"Tumbleweed reaction",quiet:"Stretch",custom:"Custom idle (your animation)",home:"Home position",bench:"Fire bench",chair:"Rocking chair",crate:"Coffee crate",bale:"Hay bale",bedroll:"Bedroll",saddle:"Saddle rack"};
 const label=id=>titles[id]??id.replace(/([a-z])([A-Z])/g,"$1 $2");
@@ -14,7 +14,7 @@ export function createStudio(api){
     <input id="studio-timeline" type="range" min="0" max="9" step=".01" value="0" aria-label="Behavior time"/>
     <div class="studio-keylist" id="studio-keys" aria-label="Saved keyframes"></div>
     <label for="studio-joint">Joint</label><select id="studio-joint"></select>
-    <div class="studio-note">Adjust a joint at any moment and add a keyframe. Unkeyed endpoints return to the original pose.</div>
+    <div class="studio-note">Adjust a joint at any moment and add a keyframe. Transitions ease smoothly between poses.</div>
     <div id="studio-angles"></div>
     <div class="studio-line"><button id="studio-key" class="studio-primary">+ Keyframe</button><button id="studio-remove-key">Delete key</button><button id="studio-zero">Zero joint</button></div>
   </section>
@@ -128,9 +128,9 @@ export function createStudio(api){
   map.onpointerdown=e=>{dragging=true;map.setPointerCapture(e.pointerId);mapMove(e);};map.onpointermove=e=>{if(dragging)mapMove(e);};map.onpointerup=map.onpointercancel=()=>{dragging=false;refreshMap();};
   el("save").onclick=()=>{commitDraft();const error=api.validate();if(error){markUnsaved(error);return;}try{working=writeStudio(localStorage,working);api.apply(working);dirty=false;markUnsaved("Saved on this device. Projection will use these edits.");}catch(e){markUnsaved("Could not save: "+e.message);}};
   el("export").onclick=()=>{commitDraft();const file=new Blob([JSON.stringify(validateStudio(working),null,2)],{type:"application/json"});const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download="bob-studio.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);markUnsaved("Exported the current edits as bob-studio.json.");};
-  el("import").onclick=()=>el("file").click();el("file").onchange=async()=>{const file=el("file").files[0];if(!file)return;try{if(file.size>1024*1024)throw Error("File too large");const next=validateStudio(JSON.parse(await file.text()));working=next;draftDirty=false;api.apply(working);dirty=true;refreshAngles();refreshKeys();refreshMap();preview();markUnsaved("Imported. Check routes and save when ready.");}catch(e){markUnsaved("Import failed: "+e.message);}finally{el("file").value="";}};
-  el("reset-all").onclick=()=>{if(!confirm("Reset all Bob Studio poses and campsite positions? Save to make the reset permanent."))return;working=emptyStudio();draftDirty=false;api.apply(working);changed();refreshAngles();refreshMap();refreshKeys();preview();};
-  function close(){if((dirty||draftDirty)&&!confirm("Discard unsaved studio changes?"))return;active=false;playing=false;panel.hidden=true;let persisted;try{persisted=readStudio(localStorage);}catch{persisted=emptyStudio();}api.apply(persisted);api.close();}
+  el("import").onclick=()=>el("file").click();el("file").onchange=async()=>{const file=el("file").files[0];if(!file)return;try{if(file.size>1024*1024)throw Error("File too large");const next=migrateStudio(JSON.parse(await file.text()));working=next;draftDirty=false;api.apply(working);dirty=true;refreshAngles();refreshKeys();refreshMap();preview();markUnsaved("Imported. Check routes and save when ready.");}catch(e){markUnsaved("Import failed: "+e.message);}finally{el("file").value="";}};
+  el("reset-all").onclick=()=>{if(!confirm("Restore Bob’s polished default poses and original campsite positions? Save to make the reset permanent."))return;working=defaultStudio();draftDirty=false;api.apply(working);changed();refreshAngles();refreshMap();refreshKeys();preview();};
+  function close(){if((dirty||draftDirty)&&!confirm("Discard unsaved studio changes?"))return;active=false;playing=false;panel.hidden=true;let persisted;try{persisted=readStudio(localStorage);}catch{persisted=defaultStudio();}api.apply(persisted);api.close();}
   el("close").onclick=close;
   return {
     open(){if(active)return;working=structuredClone(api.data());active=true;dirty=false;draftDirty=false;panel.hidden=false;el("status").textContent="Changes stay on this device until exported.";setRoutine("coffee");switchTab("pose");},

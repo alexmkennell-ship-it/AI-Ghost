@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {ORIGINAL_POSES,POLISHED_POSES,firePoseTime} from '../src/studio-presets.js';
 import {padBox,planRoute,clearSegment,inside,seatRoute} from '../src/navigation.js';
-import {emptyStudio,putKey,removeKey,sampleTrack,samplePose,validateStudio,readStudio,writeStudio} from '../src/studio-data.js';
+import {emptyStudio,putKey,removeKey,sampleTrack,samplePose,validateStudio,readStudio,writeStudio,defaultStudio,migrateStudio} from '../src/studio-data.js';
 test('walking detours around a solid chair and bench with clearance',()=>{
  const boxes=[padBox('chair',-.3,.3,-.4,.4),padBox('bench',.6,1.2,-.6,.2)];
  const start=[-1,0],end=[1.5,0];
@@ -23,7 +24,7 @@ test('editable pose keyframes persist, interpolate, can be deleted, and import e
  putKey(data,'coffee','Head',4,[-36,0,0]);assert.equal(data.poses.coffee.Head.length,2);
  data.marks.coffee={x:.9,z:.2,yaw:null};data.layout.chair={x:1,z:.3,yaw:110};
  const map=new Map(),store={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)};
- writeStudio(store,data);assert.deepEqual(readStudio(store),data);assert.deepEqual(validateStudio(JSON.parse(JSON.stringify(data))),data);
+ const saved=writeStudio(store,data);assert.deepEqual(readStudio(store),saved);assert.deepEqual(validateStudio(JSON.parse(JSON.stringify(data))),data);
  removeKey(data,'coffee','Head',4);assert.deepEqual(sampleTrack(data.poses.coffee.Head,4),[0,0,0]);
 });
 test('reject malformed imports, out-of-range positions and prototype-like names',()=>{
@@ -36,4 +37,29 @@ test('a single mid-routine edit eases back to original at unkeyed endpoints',()=
  assert.deepEqual(samplePose(data,'coffee',0).Head,[0,0,0]);assert.deepEqual(samplePose(data,'coffee',3).Head,[-30,0,0]);
  assert.deepEqual(samplePose(data,'coffee',9).Head,[0,0,0]);
  assert.deepEqual(samplePose(data,'coffee',1.5).Head,[-15,0,0]);
+});
+test('polished default poses preserve directed targets and delay the forearm exit',()=>{
+ const d=defaultStudio();
+ assert.deepEqual(samplePose(d,'coffee',4.55).RightForeArm,ORIGINAL_POSES.coffee.RightForeArm[0].r);
+ assert.deepEqual(samplePose(d,'coffee',5.13).RightForeArm,ORIGINAL_POSES.coffee.RightForeArm[1].r);
+ assert.deepEqual(samplePose(d,'coffee',6.45).RightForeArm,[0,0,0]);
+ assert.deepEqual(samplePose(d,'coffee',1.5).RightForeArm,[0,0,0]);
+ assert.deepEqual(samplePose(d,'coffee',3.62).Neck,[-11,0,0]);
+ for(const duration of [4.55,13,20,27]){
+   assert.deepEqual(samplePose(d,'fire',firePoseTime(duration/2,duration)).LeftHand,[-83,-63,0]);
+   assert.deepEqual(samplePose(d,'fire',firePoseTime(duration,duration)).LeftHand,[0,0,0]);
+ }
+});
+test('legacy exact export migrates, but different edits, deletions and layout are preserved',()=>{
+ const saved=emptyStudio();saved.poses=structuredClone(ORIGINAL_POSES);
+ saved.poses.fire.RightHand=[{t:2,r:[-40,1,2]}];
+ saved.poses.fire.LeftForeArm=[];
+ saved.marks.home={x:.1,z:.2,yaw:5};saved.layout.chair={x:1,z:.3,yaw:110};
+ const migrated=migrateStudio(saved);
+ assert.deepEqual(migrated.poses.coffee.RightForeArm,POLISHED_POSES.coffee.RightForeArm);
+ assert.deepEqual(migrated.poses.fire.RightHand,saved.poses.fire.RightHand);
+ assert.deepEqual(migrated.poses.fire.LeftForeArm,[]);
+ assert.deepEqual(migrated.marks,saved.marks);assert.deepEqual(migrated.layout,saved.layout);
+ assert.deepEqual(migrateStudio(migrated),migrated);
+ const emptyStore={getItem:()=>null};assert.deepEqual(readStudio(emptyStore),defaultStudio());
 });

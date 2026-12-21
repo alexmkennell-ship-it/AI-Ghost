@@ -1,5 +1,6 @@
 // User-authored additive joint keyframes and mapped world coordinates.
 // Stored by browser; portable as JSON, independent of API or AI.
+import {ORIGINAL_POSES,POLISHED_POSES,PRESET_REVISION} from "./studio-presets.js";
 export const STUDIO_KEY="bob-animation-studio-v1";
 export const ROUTINES={idle:8,fire:20,coffee:9,lantern:5,nap:20,story:15,thunder:5,wildlife:5,tumbleweed:5,quiet:4,custom:8};
 export const JOINTS=["Hips","Spine","Spine1","Spine2","Neck","Head","Jaw","LeftShoulder","RightShoulder","LeftArm","RightArm","LeftForeArm","RightForeArm","LeftHand","RightHand","LeftUpLeg","RightUpLeg","LeftLeg","RightLeg","LeftFoot","RightFoot","LeftToeBase","RightToeBase"];
@@ -7,9 +8,14 @@ export const MARKS=["home","fire","coffee","lantern"];
 export const OBJECTS=["fire","bench","chair","crate","lantern","bale","bedroll","saddle"];
 const finite=(v,min,max)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=max;
 export const emptyStudio=()=>({version:1,poses:{},marks:{},layout:{}});
+export function defaultStudio(){return {version:1,presetRevision:PRESET_REVISION,poses:structuredClone(POLISHED_POSES),marks:{},layout:{}};}
 export function validateStudio(input){
   if(!input||input.version!==1||typeof input.poses!=="object"||!input.poses||typeof input.marks!=="object"||!input.marks||typeof input.layout!=="object"||!input.layout)throw Error("Not a Bob Studio file");
   const out=emptyStudio();
+  if(input.presetRevision!==undefined){
+    if(input.presetRevision!==PRESET_REVISION)throw Error("Unsupported studio preset revision");
+    out.presetRevision=PRESET_REVISION;
+  }
   for(const [kind,tracks] of Object.entries(input.poses)){
     if(!Object.hasOwn(ROUTINES,kind)||!tracks||typeof tracks!=="object")throw Error("Invalid behavior");
     out.poses[kind]={};
@@ -29,8 +35,20 @@ export function validateStudio(input){
   }
   return out;
 }
-export function readStudio(storage){try{return validateStudio(JSON.parse(storage.getItem(STUDIO_KEY)))}catch{return emptyStudio()}}
-export function writeStudio(storage,data){const clean=validateStudio(data);storage.setItem(STUDIO_KEY,JSON.stringify(clean));return clean;}
+export function migrateStudio(input){
+  const clean=validateStudio(input);
+  if(clean.presetRevision===PRESET_REVISION)return clean;
+  for(const [kind,tracks] of Object.entries(POLISHED_POSES)){
+    const current=clean.poses[kind]??={};
+    for(const [joint,track] of Object.entries(tracks)){
+      // Do not replace modified or explicitly deleted user tracks.
+      if(!Object.hasOwn(current,joint)||JSON.stringify(current[joint])===JSON.stringify(ORIGINAL_POSES[kind]?.[joint]))current[joint]=structuredClone(track);
+    }
+  }
+  clean.presetRevision=PRESET_REVISION;return clean;
+}
+export function readStudio(storage){try{const raw=storage.getItem(STUDIO_KEY);return raw===null?defaultStudio():migrateStudio(JSON.parse(raw));}catch{return defaultStudio();}}
+export function writeStudio(storage,data){const clean=validateStudio(data);clean.presetRevision=PRESET_REVISION;storage.setItem(STUDIO_KEY,JSON.stringify(clean));return clean;}
 export function putKey(data,kind,joint,time,rotation){
   const t=Math.round(time*100)/100,track=(data.poses[kind]??={})[joint]??=[];
   const next={t,r:[...rotation]};const i=track.findIndex(k=>k.t===t);
@@ -47,7 +65,7 @@ export function sampleTrack(keys,time,duration=Infinity){
   }
   if(time<=keys[0].t)return [...keys[0].r];
   if(time>=keys.at(-1).t)return [...keys.at(-1).r];
-  const i=keys.findIndex(k=>k.t>=time),a=keys[i-1],b=keys[i];const t=(time-a.t)/(b.t-a.t);
-  return a.r.map((v,j)=>v+(b.r[j]-v)*t);
+  const i=keys.findIndex(k=>k.t>=time),a=keys[i-1],b=keys[i];const t=(time-a.t)/(b.t-a.t),eased=t*t*(3-2*t);
+  return a.r.map((v,j)=>v+(b.r[j]-v)*eased);
 }
 export function samplePose(data,kind,time){return Object.fromEntries(Object.entries(data.poses[kind]??{}).filter(([,k])=>k.length).map(([name,k])=>[name,sampleTrack(k,time,ROUTINES[kind])]));}
