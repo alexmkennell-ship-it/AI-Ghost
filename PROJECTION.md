@@ -1,5 +1,5 @@
 # Bob's campfire projection prototype
-Local development branch; not published.
+Published on GitHub Pages; use the local commands below for development.
 
 Start with `npm install` and `npm run dev`. Click **Projection mode** after loading; this starts fullscreen where supported. Sound is unlocked by that click. On a direct `?projection=1` launch, use **Enable sound** once to permit playback. Move the pointer to reveal controls, and press Escape to exit.
 - `?projection=1&demo=1` uses shorter idle intervals and naps for demonstrations.
@@ -22,3 +22,10 @@ The runtime replaces the fire ring, lantern/post and seat with detailed models w
 `python tests/campsite_browser.py` exercises the installed prop pack, seated pickup, spill, reset and lantern relighting in real WebGL with external requests blocked.
 
 For direct GitHub Pages deployment, the character GLB is served as two lossless gzip parts. Run `python scripts/pack_projection_model.py` after a new Blender export. The loader reconstructs and checks the original GLB bytes before parsing. Stories use a plain ES module and the same static asset path in both direct Pages and Vite.
+
+## Bob's Animation Studio
+Open `?studio=1` or click **Animation Studio** once Bob loads. The editor pauses autonomous routines and uses no cloud requests. Pick a behavior, scrub the interaction timeline (coffee: sip near 3–4 seconds), choose a joint, rotate its local X/Y/Z axes, and add a keyframe. Moving to another moment or saving commits the current adjustment; an unkeyed start/end eases back to the original motion. Offsets are layered on top of the animation; they are not destructive edits to the Blender rig. The eight-second **Custom idle** slot enters the random projection rotation once it has at least one keyframe.
+
+The Campsite tab maps Bob's home/bench/chair/lantern interaction points and movable props. Select an item, tap/drag on the map or edit X/Z/yaw; the seat marks follow their respective props until explicitly overridden. The coffee mug and pot follow the crate, the lamp follows its post. A path preview and save validation reject inaccessible interaction points. Walks route around padded furniture footprints; seating uses a separate short sit/stand transition. This is conservative 2D body clearance, not per-limb physics or a guarantee that arbitrary edited poses never clip.
+
+Save stores the complete versioned configuration in that browser's localStorage. Export/Import JSON transfers it to another device (including a projector) or keeps a backup. No account sync or Blender export is required. Reset restores the default settings. Run `npm test` and `BOB_CHROMIUM=/path/to/chromium python tests/studio_browser.py` for validation.

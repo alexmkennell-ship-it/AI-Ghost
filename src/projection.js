@@ -8,6 +8,7 @@ export const EVENT_RULES = Object.freeze({
   wildlife:{label:"What's rustlin' out there?",effect:"wildlife",target:"wildlife",hold:[5,8],gesture:"Looking Around",weight:2,cooldown:45},
   nap:{label:"Catchin' some shut-eye",effect:"nap",hold:[17,43],clip:"Sleeping Idle",weight:2,cooldown:100},
   story:{label:"A tall tale",effect:"story",hold:[10,18],clip:"Talking",weight:3,cooldown:40},
+  custom:{label:"A little somethin’ different",effect:"gesture",hold:8,weight:2,cooldown:45},
   quiet:{label:"Stretchin' these bones",effect:"gesture",hold:[3,5],gesture:"Shrugging",weight:2,cooldown:15},
 });
 const value=(v,rng)=>Array.isArray(v)?v[0]+(v[1]-v[0])*rng():v;
@@ -32,7 +33,7 @@ export function createIdleDirector({rng=Math.random,minGap=18,maxGap=35,pace=1}=
       pending=pending.filter(k=>k!==kind);
       last=kind;completed[kind]=now;schedule(now);
       const rule=EVENT_RULES[kind];
-      return {kind,...rule,hold:kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
+      return {kind,...rule,hold:kind==="custom"?8:kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
     },
     defer(now){schedule(now)},
     get queued(){return pending[0]??null},

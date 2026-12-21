@@ -110,7 +110,7 @@ export function createStage() {
   const dust = dustMotes();
   scene.add(dust);
   const props = /[?&]noprops/.test(location.search) ? null : addProps(scene);
-  let projection = false;
+  let projection = false, studioView=null;
 
   // ---------- post ----------
   const composer = new EffectComposer(renderer);
@@ -157,8 +157,18 @@ export function createStage() {
       frame.look.y + 0.15 - (projection?0:pointer.y * 0.15) + (projection?0:Math.sin(t * 0.21) * 0.04),
       d
     );
-    camera.position.lerp(camPos, Math.min(1, dt * 2.5));
-    camera.lookAt(frame.look);
+    if(studioView){
+      const {x,z,angle,elevation,zoom,offset,vertical=0}=studioView;
+      const a=angle*Math.PI/180, e=elevation*Math.PI/180, r=zoom;
+      const center=new THREE.Vector3(x,1.0,z);
+      camPos.set(x+Math.sin(a)*Math.cos(e)*r,1+Math.sin(e)*r,z+Math.cos(a)*Math.cos(e)*r);
+      // Shift the composition into the uncovered area beside/below the editor.
+      const right=new THREE.Vector3(Math.cos(a),0,-Math.sin(a));
+      camPos.addScaledVector(right,offset);center.addScaledVector(right,offset);camPos.y+=vertical;center.y+=vertical;
+      camera.position.copy(camPos);camera.lookAt(center);
+    }else{
+      camera.position.lerp(camPos, Math.min(1, dt * 2.5));camera.lookAt(frame.look);
+    }
 
     spirit.intensity = 0.5 + energy * 4 + Math.sin(t * 2.1) * 0.15;
     ring.material.opacity = 0.35 + energy * 1.6 + Math.sin(t * 1.7) * 0.08;
@@ -175,6 +185,7 @@ export function createStage() {
     return props?.pick(ray);
   };
   return { THREE, scene, camera, renderer, fit, update, pointer, GHOST, props, hitProp,
+    setStudio(view){studioView=view;},
     setProjection(on) { projection=on; props?.setProjection(on); ring.visible=!on; pool.visible=!on; fit(frame.height); }
   };
 }

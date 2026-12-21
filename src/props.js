@@ -1,11 +1,13 @@
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
 // Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
+import {padBox} from "./navigation.js";
 
 const BONE = 0xcfc6b2;
 
 export function addProps(scene) {
-  const ticks = [], targets = {}, events = [];
+  const ticks = [], targets = {}, events = [], movable={}, defaults={};
+  const track=(id,obj)=>{movable[id]=obj;defaults[id]={x:obj.position.x,z:obj.position.z,yaw:THREE.MathUtils.radToDeg(obj.rotation.y)};return obj;};
   const add = (obj, shadow = true) => {
     obj.traverse((m) => { if (m.isMesh) { m.castShadow = shadow; m.receiveShadow = true; } });
     scene.add(obj);
@@ -14,7 +16,7 @@ export function addProps(scene) {
 
   const fire = campfire(add, new THREE.Vector3(-1.65, 0, -.8));
   const lantern = lanternPost(add, new THREE.Vector3(0.85, 0, -1.6));
-  targets.fire = fire.group; targets.lantern = lantern.group;
+  targets.fire = track("fire",fire.group); targets.lantern = track("lantern",lantern.group);
   add(saguaro(2.6), false).position.set(-2.3, 0, -5.5);
   add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
   add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
@@ -24,7 +26,7 @@ export function addProps(scene) {
   skull.rotation.y = -1.15;
   const weed = tumbleweed(add, () => events.push("tumbleweed"));
   targets.weed = weed.group;
-  add(hayBale()).position.set(0, 0, -0.62);
+  const bale=add(hayBale());bale.position.set(0,0,-.62);track("bale",bale);
   // An actual seat beside the fire: the seated animation rests over this log.
   const seat = new THREE.Group();
   const log = new THREE.Mesh(new THREE.CylinderGeometry(.23,.25,.72,12),new THREE.MeshStandardMaterial({color:0x50321e,roughness:1}));
@@ -33,10 +35,10 @@ export function addProps(scene) {
   for(const x of [-.365,.365]){
     const end=new THREE.Mesh(new THREE.CircleGeometry(.22,18),ends);end.rotation.y=x>0?Math.PI/2:-Math.PI/2;end.position.set(x,.23,0);seat.add(end);
   }
-  seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);
+  seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);track("bench",seat);
   const animal=desertAnimal(add);targets.wildlife=animal.group;
-  let campsite=false,cup=null,cupHeld=false,coffeeSpill=0;
-  const coffeeHome=new THREE.Vector3(1.58,.701,-.08),coffeeYaw=Math.PI;
+  let campsite=false,cup=null,pot=null,saddle=null,cupHeld=false,coffeeSpill=0;
+  const coffeeHome=new THREE.Vector3(1.58,.701,-.08);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
   const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
   const resetCup=()=>{if(cup){cup.position.copy(coffeeHome);cup.rotation.set(0,coffeeYaw,0);}cupHeld=false;coffeeSpill=0;};
@@ -76,14 +78,39 @@ export function addProps(scene) {
       const place=(name,x,y,z,yaw=0)=>{
         const o=pack[name];o.position.set(x,y,z);o.rotation.y=yaw;return add(o);
       };
-      place("SupplyCrate",1.45,0,-.25);
-      place("CoffeePot",1.31,.701,-.36,-.24);
+      track("crate",place("SupplyCrate",1.45,0,-.25));
+      pot=place("CoffeePot",1.31,.701,-.36,-.24);
       cup=place("Mug",...coffeeHome.toArray(),coffeeYaw);resetCup();
-      place("Bedroll",-2.25,0,-1.96,-.23);
-      place("SaddleRack",-1.24,0,-2.45,.18);
-      place("Saddle",-1.24,.53,-2.45,.18);
-      place("RockingChair",.88,0,.18,Math.atan2(1.479-.88,-.08-.18));
+      track("bedroll",place("Bedroll",-2.25,0,-1.96,-.23));
+      track("saddle",place("SaddleRack",-1.24,0,-2.45,.18));
+      saddle=place("Saddle",-1.24,.53,-2.45,.18);
+      track("chair",place("RockingChair",.88,0,.18,Math.atan2(1.479-.88,-.08-.18)));
       targets.coffee=cup;campsite=true;return true;
+    },
+    layout(){return Object.fromEntries(Object.entries(movable).map(([id,o])=>[id,{x:o.position.x,z:o.position.z,yaw:THREE.MathUtils.radToDeg(o.rotation.y)}]));},
+    defaultLayout(){return structuredClone(defaults);},
+    applyLayout(layout){
+      for(const [id,obj] of Object.entries(movable)){
+        const v=layout[id]??defaults[id];obj.position.x=v.x;obj.position.z=v.z;obj.rotation.y=THREE.MathUtils.degToRad(v.yaw??defaults[id].yaw);
+      }
+      if(movable.crate){
+        const crate=movable.crate,axis=new THREE.Vector3(0,1,0),rot=crate.rotation.y;
+        coffeeHome.copy(new THREE.Vector3(.13,.701,.17).applyAxisAngle(axis,rot).add(crate.position));
+        coffeeYaw=Math.PI+rot;
+        pot.position.copy(new THREE.Vector3(-.14,.701,-.11).applyAxisAngle(axis,rot).add(crate.position));pot.rotation.y=rot-.24;
+        resetCup();
+      }
+      if(saddle){saddle.position.copy(movable.saddle.position);saddle.position.y=.53;saddle.rotation.y=movable.saddle.rotation.y;}
+      scene.updateMatrixWorld(true);
+    },
+    obstacles(){
+      // Conservative ground footprints rotate with the scenery. Do not include
+      // particles, lights or the elevated lantern arm in the navigation bounds.
+      const size={fire:[.43,.43],lantern:[.07,.07],bench:[.41,.22],chair:[.30,.52],crate:[.36,.29],bale:[.42,.23],bedroll:[.38,.27],saddle:[.39,.31]};
+      return Object.entries(movable).map(([id,obj])=>{
+        const [w,d]=size[id],c=Math.abs(Math.cos(obj.rotation.y)),s=Math.abs(Math.sin(obj.rotation.y));
+        const x=w*c+d*s,z=w*s+d*c;return padBox(id,obj.position.x-x,obj.position.x+x,obj.position.z-z,obj.position.z+z);
+      });
     },
     available(kind){return kind!=="coffee"||campsite;},
     cupGrip(){return campsite?coffeeGrip():null;},
@@ -100,7 +127,7 @@ export function addProps(scene) {
     drain() { return events.splice(0); },
     target(kind) {
       if (kind === "fire") return fire.group.position.clone().add(new THREE.Vector3(0, .72, 0));
-      if (kind === "lantern") return lantern.group.position.clone().add(new THREE.Vector3(-.32, 1.30, 0));
+      if (kind === "lantern") return lantern.group.localToWorld(new THREE.Vector3(-.32,1.30,0));
       if (kind === "weed" && weed.group.visible) return weed.group.position.clone();
       if (kind === "wildlife" && animal.group.visible) return animal.group.position.clone().add(new THREE.Vector3(0,.3,0));
       if (kind === "sky") return new THREE.Vector3(-5,5,-6);

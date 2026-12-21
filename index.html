@@ -119,11 +119,13 @@
     body:not(.awake):not(.projection) #projection-toggle{bottom:20px}
     @media(max-width:760px){#projection-toggle{left:12px;bottom:calc(92px + env(safe-area-inset-bottom));font-size:11px;padding:9px 12px}body.projection #projection-toggle{bottom:20px}}
   </style>
+  <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
   <header class="brand"><h1>Bob</h1><p>the bone cowboy</p></header>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
+  <button id="studio-toggle" hidden>Animation Studio</button>
   <button id="projection-audio" hidden>Enable sound</button>
   <button id="projection-toggle" hidden title="Offline projection mode">Projection mode</button>
   <details id="gear" hidden><summary>Outfit</summary><fieldset aria-label="Bob’s accessories"></fieldset></details>
