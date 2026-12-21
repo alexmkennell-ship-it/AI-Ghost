@@ -837,7 +837,7 @@ function stepToward(point,dt){
   walk.x+=dx*s/d;walk.z+=dz*s/d;return false;
 }
 function beginSit(a,now){
-  setBase("Sitting",1.15);a.phase="sit-down";a.transition=now;a.until=now+1.5;
+  setBase("Sitting",1.15);a.phase="sit-down";a.transitionElapsed=0;a.transitionDuration=1.5;
   if(a.kind==="coffee")faceYaw(pointYaw(a.kind,interactionPoint(a.kind)));
 }
 function tickWorldActivity(now,dt){
@@ -861,20 +861,23 @@ function tickWorldActivity(now,dt){
   }else if(a.phase==="back-to-seat"){
     if(stepToward(a.nav.near,dt))beginSit(a,now);
   }else if(a.phase==="sit-down"){
-    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until),from=a.nav.near??a.nav.entry;
+    // Use the same animation delta as the mixer, even on slower devices.
+    a.transitionElapsed=Math.min(a.transitionDuration,a.transitionElapsed+dt);
+    const f=THREE.MathUtils.smoothstep(a.transitionElapsed,0,a.transitionDuration),from=a.nav.near??a.nav.entry;
     walk.x=THREE.MathUtils.lerp(from[0],a.nav.end[0],f);walk.z=THREE.MathUtils.lerp(from[1],a.nav.end[1],f);
-    if(now>=a.until){a.phase="inspect";a.until=now+a.hold;a.reachStart=now;}
+    if(a.transitionElapsed>=a.transitionDuration){a.phase="inspect";a.until=now+a.hold;a.reachStart=now;}
   }else if(a.phase==="inspect"){
     if(a.kind==="lantern"&&!a.restored&&now>a.reachStart+1.65){stage.props.restore("lantern");a.restored=true;}
     if(a.kind==="coffee"&&now>=a.until){stage.props.resetCup();}
     if(now>=a.until){
-      if(a.seated){setBase(IDLE,1.2);a.phase="stand-up";a.transition=now;a.until=now+1.35;}
+      if(a.seated){setBase(IDLE,1.2);a.phase="stand-up";a.transitionElapsed=0;a.transitionDuration=1.35;}
       else{beginReturn(a);}
     }
   }else if(a.phase==="stand-up"){
-    const f=THREE.MathUtils.smoothstep(now,a.transition,a.until),to=a.nav.near??a.nav.entry;
+    a.transitionElapsed=Math.min(a.transitionDuration,a.transitionElapsed+dt);
+    const f=THREE.MathUtils.smoothstep(a.transitionElapsed,0,a.transitionDuration),to=a.nav.near??a.nav.entry;
     walk.x=THREE.MathUtils.lerp(a.nav.end[0],to[0],f);walk.z=THREE.MathUtils.lerp(a.nav.end[1],to[1],f);
-    if(now>=a.until){if(a.kind==="coffee")beginChairStep(a,false);else beginReturn(a);}
+    if(a.transitionElapsed>=a.transitionDuration){if(a.kind==="coffee")beginChairStep(a,false);else beginReturn(a);}
   }else if(a.phase==="step-away"){
     if(turned()&&stepToward(a.nav.entry,dt)){setBase(IDLE,.25);beginReturn(a);}
   }else if(a.phase==="return-turn"&&turned()){
