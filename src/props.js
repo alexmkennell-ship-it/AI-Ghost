@@ -3,7 +3,10 @@
 import * as THREE from "three";
 import {padBox} from "./navigation.js?v=chair-entry-1";
 
-const BONE = 0xcfc6b2;
+import {cowSkull} from "./cow-skull.js";
+
+// Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
+const SADDLE_SEAT_HEIGHT = .376;
 
 export function addProps(scene) {
   const ticks = [], targets = {}, events = [], movable={}, defaults={};
@@ -21,7 +24,7 @@ export function addProps(scene) {
   add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
   add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
   const skull = add(cowSkull());
-  skull.scale.setScalar(0.65);
+  skull.scale.setScalar(0.95);
   skull.position.set(-2.14, 0, 0.06);
   skull.rotation.y = -1.15;
   const weed = tumbleweed(add, () => events.push("tumbleweed"));
@@ -37,7 +40,7 @@ export function addProps(scene) {
   }
   seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);track("bench",seat);
   const animal=desertAnimal(add);targets.wildlife=animal.group;
-  let campsite=false,cup=null,pot=null,saddle=null,cupHeld=false,coffeeSpill=0;
+  let campsite=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
   const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
   const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
@@ -82,8 +85,12 @@ export function addProps(scene) {
       pot=place("CoffeePot",1.31,.701,-.46,-.24);
       cup=place("Mug",...coffeeHome.toArray(),coffeeYaw);resetCup();
       track("bedroll",place("Bedroll",-2.25,0,-1.96,-.23));
-      track("saddle",place("SaddleRack",-1.24,0,-2.45,.18));
-      saddle=place("Saddle",-1.24,.53,-2.45,.18);
+      const rack=track("saddle",place("SaddleRack",-1.24,0,-2.45,.18));
+      // Seat on the ridge, with the skirts draped around its sides. Parenting
+      // the saddle to the rack also keeps them together in saved studio layouts.
+      const saddle=pack.Saddle;saddle.position.set(0,SADDLE_SEAT_HEIGHT,0);saddle.rotation.set(0,0,0);
+      saddle.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+      rack.add(saddle);
       track("chair",place("RockingChair",.88,0,.18,Math.PI/2));
       targets.coffee=cup;campsite=true;return true;
     },
@@ -100,7 +107,6 @@ export function addProps(scene) {
         pot.position.copy(new THREE.Vector3(-.14,.701,-.11).applyAxisAngle(axis,rot).add(crate.position));pot.rotation.y=rot-.24;
         resetCup();
       }
-      if(saddle){saddle.position.copy(movable.saddle.position);saddle.position.y=.53;saddle.rotation.y=movable.saddle.rotation.y;}
       scene.updateMatrixWorld(true);
     },
     obstacles(){
@@ -356,31 +362,6 @@ function saguaro(h, twoArms = false) {
 }
 
 // ---------- cow skull ----------
-function cowSkull() {
-  const mat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.8 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x15110d, roughness: 1 });
-  const g = new THREE.Group();
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), mat);
-  head.scale.set(1, 0.7, 1.4);
-  head.position.y = 0.07;
-  const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.16, 12), mat);
-  snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, 0.05, 0.15);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), mat);
-  tip.position.set(0, 0.05, 0.23);
-  tip.scale.set(1, 0.8, 0.7);
-  g.add(head, snout, tip);
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), dark);
-    eye.position.set(s * 0.055, 0.1, 0.07);
-    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.013, 6, 16, Math.PI * 0.5), mat);
-    horn.position.set(s * 0.08, 0.02, -0.05);
-    horn.rotation.set(Math.PI / 2 - 0.25, 0, s > 0 ? -0.1 : Math.PI + 0.1);
-    g.add(eye, horn);
-  }
-  return g;
-}
-
 // ---------- tumbleweed ----------
 function tumbleweed(add, onPass) {
   // a tangle of random line segments inside a sphere

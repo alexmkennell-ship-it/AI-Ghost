@@ -100,3 +100,30 @@ test("campsite install is atomic, mug follows the hand grip, and reset restores 
   props.restore("coffee");assert.deepEqual(props.states().mug,start);assert.equal(props.states().cupHeld,false);assert.equal(props.states().coffeeSpill,0);
  }finally{delete globalThis.document;}
 });
+
+test("saddle sits on its rack and moves rigidly with a customized studio layout",async()=>{
+ const THREE=await import("three");const {addProps}=await import("../src/props.js");const {CAMP_ASSETS}=await import("../src/campsite.js");
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}})})};
+ try{
+  const scene=new THREE.Scene(),props=addProps(scene);
+  const pack=Object.fromEntries(CAMP_ASSETS.map(n=>[n,new THREE.Group()]));
+  assert.equal(props.installCampsite(pack),true);
+  assert.equal(pack.Saddle.parent,pack.SaddleRack);
+  assert.deepEqual(pack.Saddle.position.toArray(),[0,.376,0]);
+  assert.ok(Math.abs(pack.Saddle.position.y+.154-.535)<.007);
+  props.applyLayout({...props.layout(),saddle:{x:2,z:-1.5,yaw:72}});
+  assert.ok(pack.Saddle.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(2,.376,-1.5))<1e-6);
+  assert.ok(pack.Saddle.getWorldQuaternion(new THREE.Quaternion()).angleTo(pack.SaddleRack.getWorldQuaternion(new THREE.Quaternion()))<1e-6);
+ }finally{delete globalThis.document;}
+});
+
+test("cattle skull has separate tapering horns, cheekbones, and sculpted colored cavities",async()=>{
+ const {cowSkull}=await import("../src/cow-skull.js");const THREE=await import("three");const skull=cowSkull();
+ const bounds=new THREE.Box3().setFromObject(skull);assert.ok(bounds.min.y>=0);
+ assert.ok(bounds.max.x-bounds.min.x>.49);
+ assert.equal(skull.children.filter(x=>x.name==="Tapered horn").length,2);
+ assert.equal(skull.children.filter(x=>x.name==="Zygomatic arch").length,2);
+ const colors=skull.children[0].geometry.attributes.color.array;
+ assert.ok(colors.some(c=>c<.16));assert.ok(colors.some(c=>c>.5));
+ for(const m of skull.children){assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite));}
+});
