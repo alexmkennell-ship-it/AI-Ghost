@@ -4,9 +4,9 @@ import * as THREE from "three";
 import {padBox} from "./navigation.js?v=chair-entry-1";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.3.0";
-import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.3.0";
-import {costumeTrunk} from "./wardrobe.js?v=1.3.0";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.3.1";
+import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.3.1";
+import {costumeTrunk} from "./wardrobe.js?v=1.3.1";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;

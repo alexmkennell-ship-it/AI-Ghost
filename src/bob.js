@@ -3,19 +3,19 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.3.0";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.3.1";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.3.0";
-import { loadCampsite } from "./campsite.js?v=1.3.0";
+import { createStage } from "./scene.js?v=1.3.1";
+import { loadCampsite } from "./campsite.js?v=1.3.1";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.3.0";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.3.1";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.3.0";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.3.1";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.3.0";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.3.0";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.3.0";
-import {createWardrobe} from "./wardrobe.js?v=1.3.0";
+import {createStudio} from "./studio.js?v=1.3.1";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.3.1";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.3.1";
+import {createWardrobe} from "./wardrobe.js?v=1.3.1";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -868,6 +868,7 @@ function startWorldActivity(rule) {
   }else if(rule.kind==="story"){
     a.phase="story";const chosen=pickStory();const story=chosen.voiceId?{...chosen,...pickVoice(chosen.voiceId),id:chosen.id}:chosen;a.story=story.id;a.until=now+story.duration+12;
     setBase("Talking",.55);
+    if(!soundWanted){a.until=now+.35;return;}
     playRecording(story.file,{onStart:duration=>{if(activity===a){a.until=performance.now()/1000+duration+1;}}}).then(()=>{if(activity===a)a.until=performance.now()/1000+.35;});
   }else{
     if(rule.gesture)gesture(rule.gesture,.35);
@@ -878,9 +879,9 @@ function activityDialogue(a){
   if(a.lineAttempted||!soundWanted||!recordingReady()||a.kind==="story")return;
   a.lineAttempted=true;
   const take=pickWorldLine(currentSpirit,a.kind);if(!take)return;
-  a.lineActive=true;a.line=take.text;
+  a.lineActive=true;a.line=take.text;a.lineDeadline=performance.now()/1000+12+take.duration;
   playRecording(take.file,{offset:take.offset,duration:take.duration,onStart:()=>{
-    if(activity===a&&soundWanted){caption(take.text);a.lineSpeaking=true;}
+    if(activity===a&&soundWanted){caption(take.text);a.lineSpeaking=true;a.lineDeadline=performance.now()/1000+take.duration+2;}
   }}).finally(()=>{a.lineActive=false;a.lineSpeaking=false;if(activity===a){hideCaption(600);}});
 }
 function stopWorldActivity(resetPosition=false){
@@ -925,6 +926,7 @@ function tickWorldActivity(now,dt){
   if(!activity)return;
   const a=activity;
   if(["inspect","react","wake-stand"].includes(a.phase))activityDialogue(a);
+  const waitingForLine=a.lineActive&&soundWanted&&now<a.lineDeadline;
   if(!projection||now-a.started>100){stopWorldActivity(true);director.defer(now);return;}
   if(a.phase==="turn"&&turned()){
     beginRoute(a.nav.path);a.phase="approach";
@@ -945,7 +947,7 @@ function tickWorldActivity(now,dt){
   }else if(a.phase==="inspect"){
     if(a.kind==="lantern"&&!a.restored&&now>a.reachStart+1.65){stage.props.restore("lantern");a.restored=true;}
     if(a.kind==="coffee"&&now>=a.until){stage.props.resetCup();}
-    if(now>=a.until){
+    if(now>=a.until&&!waitingForLine){
       if(a.seated){setBase(IDLE,1.2);a.phase="stand-up";a.transitionElapsed=0;a.transitionDuration=1.35;}
       else{beginReturn(a);}
     }
@@ -966,7 +968,7 @@ function tickWorldActivity(now,dt){
     a.phase="waking";const waking=clips.get("Waking");a.until=now+(waking?.duration||2);play("Waking",{once:true,fade:.6});
   }else if(a.phase==="waking"&&now>=a.until){
     a.phase="wake-stand";a.until=now+1.3;setBase(IDLE,1.3);
-  }else if(["react","story","wake-stand"].includes(a.phase)&&now>=a.until){
+  }else if(["react","story","wake-stand"].includes(a.phase)&&now>=a.until&&!waitingForLine){
     stopWorldActivity();director.defer(now);
   }
 }

@@ -1,11 +1,12 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.3.0";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.3.1";
 
-import dialogueBank from "./world-dialogue-data.js?v=1.3.0";
-import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.3.0";
-import {SPIRITS} from "./spirits.js?v=1.3.0";
+import dialogueBank from "./world-dialogue-data.js?v=1.3.1";
+import idleBank from "./idle-dialogue-data.js?v=1.3.1";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.3.1";
+import {SPIRITS} from "./spirits.js?v=1.3.1";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -139,7 +140,7 @@ export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
   // Explicit opt-in only. Idle lines never request paid speech.
   cloud=!!cloud && cloudAllowed;
   const pending = cloud && ctx && text ? fetchTTS(text,spirit).catch((e) => e) : null;
-  const run = () => (cloud ? speakNow(text, onStart, pending,spirit) : browserVoice(text, onStart, true,spirit)).catch((e) => console.warn("speak failed", e));
+  const run = () => (cloud ? speakNow(text, onStart, pending,spirit) : speakLocal(text,onStart,spirit)).catch((e) => console.warn("speak failed", e));
   queue = queue.then(run, run);
   return queue;
 }
@@ -164,6 +165,15 @@ export async function fetchTTS(text,spirit="bob") {
   return r.arrayBuffer();
 }
 
+// Stored phrases work even on browsers that expose no local speech-synthesis
+// voice (notably some iPhones). No microphone or extra API request is involved.
+async function speakLocal(text,onStart,spirit){
+  const take=idleBank.lines[spirit]?.[text]??idleBank.lines.bob[text];
+  const token=recordingToken;
+  if(take && await playRecording("idle-dialogue.mp3",{...take,onStart:()=>onStart?.(text)}))return;
+  if(token!==recordingToken)return;
+  return browserVoice(text,onStart,true,spirit);
+}
 async function speakNow(text, onStart, pending,spirit) {
   if (!text) return;
   let buf = null;
@@ -289,6 +299,7 @@ export function createEars({onHeard,onState,oneShot=isAppleMobile(),nav=globalTh
 // Static recordings, decoded from the site's own bundled assets. The projection
 // player has no knowledge of WORKER_URL or speech-synthesis services.
 let recordedSource=null,recordingToken=0,recordingActive=false,recordedEffect=null;
+const banks={"world-dialogue.mp3":dialogueBank,"idle-dialogue.mp3":idleBank};
 const recordedBuffers=new Map();
 export function recordingReady(){return ctx?.state==="running";}
 export function recordingSpeaking(){return recordingActive;}
@@ -299,23 +310,24 @@ export function stopRecording(){
 }
 export async function playRecording(file,{speech=true,onStart,offset=0,duration=null}={}){
   if(!ctx||!(/^[a-z-]+\.mp3$/.test(file)))return false;
-  if(!await preparePlayback())return false;
   const token=recordingToken;
+  if(!await preparePlayback()||token!==recordingToken)return false;
   let buf=recordedBuffers.get(file);
   try{
     if(!buf){
       const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
       if(url.origin!==location.origin)throw new Error("Local recordings only");
       let data;
-      if(file==="world-dialogue.mp3"){
-        const parts=await Promise.all(dialogueBank.parts.map(async p=>{
+      const bank=banks[file];
+      if(bank){
+        const parts=await Promise.all(bank.parts.map(async p=>{
           const r=await fetch(new URL(p.name,url));if(!r.ok)throw Error("Dialogue unavailable");
           const b=await r.arrayBuffer();if(b.byteLength!==p.bytes)throw Error("Dialogue clip incomplete");return b;
         }));
-        data=await new Blob(parts).arrayBuffer();if(data.byteLength!==dialogueBank.bytes)throw Error("Dialogue size mismatch");
+        data=await new Blob(parts).arrayBuffer();if(data.byteLength!==bank.bytes)throw Error("Dialogue size mismatch");
         if(globalThis.crypto?.subtle){
           const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
-          if(hash!==dialogueBank.sha256)throw Error("Dialogue checksum mismatch");
+          if(hash!==bank.sha256)throw Error("Dialogue checksum mismatch");
         }
       }else{const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");data=await response.arrayBuffer();}
       buf=await ctx.decodeAudioData(data);
