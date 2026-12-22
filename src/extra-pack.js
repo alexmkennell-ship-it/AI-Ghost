@@ -56,5 +56,39 @@ export default {
       }
     ],
     "sha256": "173695209a0ef603ade8f7840944f5b20c9a3d7b3df4127567210b05d202e985"
+  },
+  "western": {
+    "bytes": 4910748,
+    "parts": [
+      {
+        "name": "western-props.glb.gz.part01",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part02",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part03",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part04",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part05",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part06",
+        "bytes": 480000
+      },
+      {
+        "name": "western-props.glb.gz.part07",
+        "bytes": 213328
+      }
+    ],
+    "sha256": "605cc40f941a9a51a969bde8df30a63b57cf75f300a2c0aa9cb09368e83050ee"
   }
 };

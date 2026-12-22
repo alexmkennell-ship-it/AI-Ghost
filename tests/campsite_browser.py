@@ -18,7 +18,7 @@ try:
   page.on('request',lambda r:requests.append(r.url));page.on('pageerror',lambda e:errors.append(str(e)))
   page.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:4184/') or r.request.url.startswith('data:') or r.request.url.startswith('blob:') else r.abort())
   page.goto('http://127.0.0.1:4184/AI-Ghost/?projection=1&demo=1&manual=1&low',wait_until='domcontentloaded',timeout=30000)
-  page.wait_for_function('window.bobBooted===true && window.bobProjection.snapshot().props.campsite',timeout=100000)
+  page.wait_for_function('window.bobBooted===true && window.bobProjection.snapshot().props.campsite && window.bobProjection.snapshot().props.western',timeout=100000)
   snap=lambda:page.evaluate('window.bobProjection.snapshot()')
   print('CAMP BOOT',snap(),flush=True);assert snap()['rig']=='blender'
   home=snap()['props']['mug']

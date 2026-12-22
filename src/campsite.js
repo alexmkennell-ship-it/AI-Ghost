@@ -1,12 +1,13 @@
-// Static assets made in Blender, exported into one self-contained glTF pack.
-// No Meshy, asset service, runtime generation, or paid endpoints.
+// Curated western meshes with a local Blender fallback. The stable asset
+// roots preserve the interaction coordinates and Studio layouts.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadExtra } from "./extra-assets.js?v=1.2.1";
 export const CAMP_ASSETS=Object.freeze(["Campfire","LanternPost","Lantern","FireBench","SupplyCrate","CoffeePot","Mug","Bedroll","SaddleRack","Saddle","RockingChair"]);
+export const WESTERN_ASSETS=Object.freeze([...CAMP_ASSETS,"CowSkull","SaguaroA","SaguaroB","TrunkBody","TrunkLid"]);
 const URL_BASE = new URL(/* @vite-ignore */ "../models/",import.meta.url).href;
-export async function loadCampsite(){
-  const gltf=await new GLTFLoader().loadAsync(URL_BASE+"campsite.glb");
+function templates(gltf,names){
   const nodes={};
-  for(const name of CAMP_ASSETS){
+  for(const name of names){
     const template=gltf.scene.getObjectByName(name);
     if(!template)throw new Error("Missing campsite asset: "+name);
     const instance=template.clone(true);
@@ -14,4 +15,9 @@ export async function loadCampsite(){
     instance.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});nodes[name]=instance;
   }
   return nodes;
+}
+export async function loadCampsite(){
+  try{return templates(await loadExtra("western"),WESTERN_ASSETS);}
+  catch(e){console.warn("Western prop pack unavailable, using original Blender pack",e);}
+  return templates(await new GLTFLoader().loadAsync(URL_BASE+"campsite.glb"),CAMP_ASSETS);
 }

@@ -3,18 +3,18 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.2.0";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.2.1";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.2.0";
-import { loadCampsite } from "./campsite.js";
+import { createStage } from "./scene.js?v=1.2.1";
+import { loadCampsite } from "./campsite.js?v=1.2.1";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory } from "./voice.js?v=1.2.0";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory } from "./voice.js?v=1.2.1";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.2.0";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.2.1";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.2.0";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.2.0";
-import {createWardrobe} from "./wardrobe.js?v=1.2.0";
+import {createStudio} from "./studio.js?v=1.2.1";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.2.1";
+import {createWardrobe} from "./wardrobe.js?v=1.2.1";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.

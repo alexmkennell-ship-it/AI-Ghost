@@ -16,3 +16,13 @@ test("licensed GLB packs have verified bytes, embedded textures and animation cl
     if(name==="horse")assert.ok(j.animations.length);
   }
 });
+test("western pack includes all original interaction roots and the new scenery",async()=>{
+  const {WESTERN_ASSETS}=await import("../src/campsite.js");
+  const m=manifest.western;
+  const b=gunzipSync(Buffer.concat(m.parts.map(p=>readFileSync(new URL("../models/"+p.name,import.meta.url)))));
+  const j=JSON.parse(b.toString("utf8",20,20+b.readUInt32LE(12)));
+  assert.deepEqual(j.scenes[0].nodes.map(i=>j.nodes[i].name).sort(),[...WESTERN_ASSETS].sort());
+  assert.ok(m.parts.reduce((s,p)=>s+p.bytes,0)<4*1024*1024);
+  const triangles=j.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+j.accessors[p.indices].count/3,0);
+  assert.ok(triangles<120000);
+});

@@ -4,8 +4,8 @@ import * as THREE from "three";
 import {padBox} from "./navigation.js?v=chair-entry-1";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.2.0";
-import {costumeTrunk} from "./wardrobe.js?v=1.2.0";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.2.1";
+import {costumeTrunk} from "./wardrobe.js?v=1.2.1";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;
@@ -23,9 +23,9 @@ export function addProps(scene) {
   const fire = campfire(add, new THREE.Vector3(-1.65, 0, -.8));
   const lantern = lanternPost(add, new THREE.Vector3(0.85, 0, -1.6));
   targets.fire = track("fire",fire.group); targets.lantern = track("lantern",lantern.group);
-  add(saguaro(2.6), false).position.set(-6.2, 0, -5.5);
-  add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
-  add(saguaro(1.9), false).position.set(6.1, 0, -5.2);
+  const plants=[[2.6,false,-6.2,-5.5],[3.3,true,2.7,-7],[1.9,false,6.1,-5.2]].map(([h,b,x,z])=>{
+    const o=add(saguaro(h,b),false);o.position.set(x,0,z);return {o,h,b};
+  });
   const skull = add(cowSkull());
   skull.scale.setScalar(0.95);
   skull.position.set(-1.85, 0, -.12);
@@ -45,7 +45,7 @@ export function addProps(scene) {
   const animal=desertAnimal(add);targets.wildlife=animal.group;
   const trunk=costumeTrunk();trunk.group.position.set(2.36,0,.63);trunk.group.rotation.y=THREE.MathUtils.degToRad(160);track("trunk",add(trunk.group));
   ticks.push((t,dt)=>trunk.tick(dt));
-  let campsite=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
+  let campsite=false,western=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
   const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
   const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
@@ -101,7 +101,16 @@ export function addProps(scene) {
       saddle.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
       rack.add(saddle);
       track("chair",place("RockingChair",.88,0,.18,Math.PI/2));
-      targets.coffee=cup;campsite=true;return true;
+      // Scenery models are optional so an old pack remains a complete fallback.
+      if(pack.CowSkull){skull.clear();skull.add(pack.CowSkull);}
+      if(pack.SaguaroA&&pack.SaguaroB){
+        for(const {o,h,b} of plants){
+          o.clear();const model=(b?pack.SaguaroB:pack.SaguaroA).clone(true);
+          model.scale.setScalar(h);model.traverse(m=>{if(m.isMesh)m.castShadow=false;});o.add(model);
+        }
+      }
+      if(pack.TrunkBody&&pack.TrunkLid)trunk.replace(pack.TrunkBody,pack.TrunkLid);
+      western=!!pack.CowSkull;campsite=true;targets.coffee=cup;return true;
     },
     layout(){return Object.fromEntries(Object.entries(movable).map(([id,o])=>[id,{x:o.position.x,z:o.position.z,yaw:THREE.MathUtils.radToDeg(o.rotation.y)}]));},
     defaultLayout(){return structuredClone(defaults);},
@@ -167,7 +176,7 @@ export function addProps(scene) {
       if (kind === "thunder") lantern.setWind(0);
       if (kind === "coffee") resetCup();
     },
-    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible||extras.active,extras:extras.states(),flash:flash.intensity,campsite,trunkOpen:trunk.openness,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
+    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible||extras.active,extras:extras.states(),flash:flash.intensity,campsite,western,trunkOpen:trunk.openness,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
     setProjection(on){extras.setProjection(on);weatherEnabled=on;nextOutage=simTime+55+Math.random()*55;if(!on){trunk.setOpen(false);lantern.relight();flashTime=-100;animal.stop();resetCup();events.length=0;}},
     pick(raycaster) {
       const hits = raycaster.intersectObjects([fire.group, lantern.group,trunk.group,...(cup?[cup]:[])], true);

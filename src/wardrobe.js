@@ -37,7 +37,10 @@ export function costumeTrunk(){
    const handle=torus(group,.065,.012,iron,x,.23,0);handle.rotation.y=Math.PI/2;handle.scale.y=.65;
  }
  let openness=0,wanted=0;
- return {group,setOpen(on){wanted=on?1:0;},tick(dt){openness+=(wanted-openness)*Math.min(1,dt*5);lid.rotation.x=-openness*1.77;},get openness(){return openness;},
+ return {group,replace(bodyModel,lidModel){
+   for(const child of [...group.children])if(child!==lid&&child!==clothes)group.remove(child);
+   group.add(bodyModel);lid.clear();lid.add(lidModel);
+ },setOpen(on){wanted=on?1:0;},tick(dt){openness+=(wanted-openness)*Math.min(1,dt*5);lid.rotation.x=-openness*1.77;},get openness(){return openness;},
    handle(){return group.localToWorld(new THREE.Vector3(0,.45,.27));},contents(){return group.localToWorld(new THREE.Vector3(0,.47,0));}};
 }
 const palette={
