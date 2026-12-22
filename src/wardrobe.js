@@ -1,5 +1,5 @@
-// Procedural stage wardrobe and old traveling trunk. All parts are original
-// geometry, fitted to Bob's existing skeleton without changing its bone weights.
+// Stage wardrobe and traveling trunk. Licensed fitted clothing shares the
+// existing animated skeleton; original procedural hats remain rigid attachments.
 import * as THREE from "three";
 const M=(color,metalness=0,roughness=.8)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
 const mesh=(g,geo,mat,x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;};
@@ -87,12 +87,70 @@ function chest(id){
  }
  return g;
 }
-export function createWardrobe(model,head){
+// Garment geometry is authored in the normalized 1.8 m model space in Blender.
+// The imported joint map provides indices; only Bob's animated bones survive.
+export function bindFittedGarments(model,gltf,decorate=()=>{}){
+ const variants={mercer:new THREE.Group(),ashcroft:new THREE.Group(),addie:new THREE.Group(),silas:new THREE.Group()};
+ const live=new Map();model.traverse(o=>{if(o.isBone)live.set(o.name,o);});model.updateMatrixWorld(true);
+ gltf.scene.updateMatrixWorld(true);
+ gltf.scene.traverse(src=>{
+   if(!src.isSkinnedMesh)return;
+   const id=src.name.split("__")[0],group=variants[id];if(!group)return;
+   const bones=src.skeleton.bones.map(b=>live.get(b.name));
+   if(bones.some(b=>!b))throw Error("Missing garment joint: "+src.name);
+   const geometry=src.geometry.clone();
+   // The exported garment has its own neutral joint map; its vertices are
+   // already in the model's metre-scale rest space.
+   geometry.applyMatrix4(src.matrixWorld);
+   const material=src.material.clone();
+   // Fabric treatments: ivory lace, dusty mauve dress, midnight captain,
+   // brown frock coat, burgundy magician. Keep source texture details.
+   if(id==="addie"&&/VRayMtl1SG/.test(material.name))material.color.set(0xb97990);
+   else if(id==="mercer")material.color.multiply(new THREE.Color(0xd1deea));
+   else if(id==="silas")material.color.multiply(new THREE.Color(0xc6a9b5));
+   material.roughness=.86;material.metalness=0;material.side=THREE.DoubleSide;
+   decorate(material);
+   const mesh=new THREE.SkinnedMesh(geometry,material);mesh.name=src.name;mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+   // Bind at the unchanged T-pose. Inverse matrices include the same normalized
+   // root and the mesh follows model translation and rotation without double transforms.
+   const inverse=bones.map(b=>b.matrixWorld.clone().invert());
+   mesh.bind(new THREE.Skeleton(bones,inverse),model.matrixWorld);
+ });
+ if(Object.values(variants).some(g=>!g.children.length))throw Error("Incomplete fitted wardrobe");
+ for(const [id,g] of Object.entries(variants)){g.name="Fitted_"+id;g.visible=false;model.add(g);}
+ return variants;
+}
+function fittedOriginalIndex(m){
+ const name=m.material.name,original=m.geometry.index;
+ // Retain facial, neck and hand bones; occlude covered bones under the coats. Reuse trousers (except under
+ // the gown) and plain lower boots, not the Western hat, chaps or gun belt.
+ if(/^(Eye sockets|Spectral)/.test(name))return original;
+ if(/^Aged ivory/.test(name)){
+   const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;
+   const a=original.array,visible=j=>{
+     let weight=0;for(let k=0;k<4;k++){
+       const bone=m.skeleton.bones[si.getComponent(j,k)]?.name??"";
+       if(/Head|Jaw|Neck|Hand|Finger|Thumb/.test(bone))weight+=sw.getComponent(j,k);
+     }
+     return weight>.5;
+   };
+   const out=[];for(let i=0;i<a.length;i+=3)if([a[i],a[i+1],a[i+2]].every(visible))out.push(a[i],a[i+1],a[i+2]);
+   return new THREE.BufferAttribute(new a.constructor(out),1);
+ }
+ if(/^Indigo/.test(name))return original;
+ const attr=m.geometry.attributes.position,a=original.array,out=[];
+ if(/^(Antique brass|Burnished leather|Charred leather|Golden saddle|Tobacco leather)/.test(name)){
+   for(let i=0;i<a.length;i+=3)
+     if([a[i],a[i+1],a[i+2]].every(j=>attr.getY(j)<.42))out.push(a[i],a[i+1],a[i+2]);
+ }
+ return new THREE.BufferAttribute(new a.constructor(out),1);
+}
+export function createWardrobe(model,head,fittedGLTF=null,decorate=()=>{}){
  const variants={},parts=[],headWear=/^(Antique brass|Blackened umber|Burnished leather|Charred leather|Golden saddle|Turquoise inlay)/;
  model.updateMatrixWorld(true);
  const spine=model.getObjectByName("mixamorigSpine2");
- // Retain all regular clothing and all skeletal vertices. Only hide triangles
- // rigidly weighted to the head and belonging to the original hat accessories.
+ // Preserve the original indices and material colors for exact restoration.
+ // Build separate masks for the procedural fallback and the fitted wardrobe.
  model.traverse(m=>{
   if(!m.isSkinnedMesh||!m.material?.color||!m.geometry.index)return;
   const original=m.geometry.index,headIndex=m.skeleton.bones.indexOf(head);
@@ -103,8 +161,10 @@ export function createWardrobe(model,head){
    const a=original.array,out=[];for(let i=0;i<a.length;i+=3)if(![a[i],a[i+1],a[i+2]].every(hatVertex))out.push(a[i],a[i+1],a[i+2]);
    alternate=new THREE.BufferAttribute(new a.constructor(out),1);
   }
-  parts.push({m,original,alternate,color:m.material.color.clone()});
+  parts.push({m,original,alternate,fitted:fittedOriginalIndex(m),color:m.material.color.clone(),visible:m.visible});
  });
+ let fitted=null;
+ if(fittedGLTF){try{fitted=bindFittedGarments(model,fittedGLTF,decorate);}catch(e){console.warn("Fitted wardrobe unavailable; original outfits retained",e);}}
  for(const id of Object.keys(palette)){
    const hat=hats(id),vest=chest(id);
    model.add(hat);hat.position.copy(head.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0,.15,.035));model.updateMatrixWorld(true);head.attach(hat);
@@ -114,12 +174,16 @@ export function createWardrobe(model,head){
  let active="bob";
  return {set(id){
    if(id!=="bob"&&!Object.hasOwn(variants,id))return false;
-   for(const {m,original,alternate,color} of parts){
-     m.geometry.setIndex(id==="bob"?original:alternate);
+   for(const {m,original,alternate,fitted:replacement,color,visible} of parts){
+     m.geometry.setIndex(id==="bob"||fitted&&id==="addie"&&/^Aged ivory/.test(m.material.name)?original:fitted?replacement:alternate);
+     m.visible=visible&&!(fitted&&id==="addie"&&/^Indigo/.test(m.material.name));
      const tint=Object.entries(palette[id]??{}).find(([key])=>m.material.name.startsWith(key));
-     if(tint)m.material.color.set(tint[1]);else m.material.color.copy(color);
+     if(fitted&&id!=="bob"&&/^Indigo/.test(m.material.name))m.material.color.set(id==="ashcroft"?0x4c4037:0x272b32);
+     else if(fitted&&id!=="bob"&&!/^(Aged ivory|Eye sockets|Spectral)/.test(m.material.name))m.material.color.set(0x382d29);
+     else if(tint)m.material.color.set(tint[1]);else m.material.color.copy(color);
    }
-   for(const [key,{hat,vest}] of Object.entries(variants))hat.visible=vest.visible=key===id;
+   for(const [key,{hat,vest}] of Object.entries(variants)){hat.visible=key===id;vest.visible=!fitted&&key===id;}
+   if(fitted)for(const [key,group] of Object.entries(fitted))group.visible=key===id;
    active=id;return true;
- },get active(){return active;},get variantCount(){return Object.keys(variants).length;}};
+ },get active(){return active;},get variantCount(){return Object.keys(variants).length;},get fitted(){return !!fitted;}};
 }

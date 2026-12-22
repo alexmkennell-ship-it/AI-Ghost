@@ -136,5 +136,31 @@ export default {
         "bytes": 62414
       }
     ]
+  },
+  "wardrobe": {
+    "bytes": 3754544,
+    "parts": [
+      {
+        "name": "wardrobe.glb.gz.part01",
+        "bytes": 480000
+      },
+      {
+        "name": "wardrobe.glb.gz.part02",
+        "bytes": 480000
+      },
+      {
+        "name": "wardrobe.glb.gz.part03",
+        "bytes": 480000
+      },
+      {
+        "name": "wardrobe.glb.gz.part04",
+        "bytes": 480000
+      },
+      {
+        "name": "wardrobe.glb.gz.part05",
+        "bytes": 395754
+      }
+    ],
+    "sha256": "28de13c2c6083b964f40556f1217e42cbb5220e9c816b35bf671271434278b04"
   }
 };

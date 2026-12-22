@@ -139,8 +139,8 @@
   <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.3.1</span></header>
-  <span class="version" id="projection-version">v1.3.1</span>
+  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.4.0</span></header>
+  <span class="version" id="projection-version">v1.4.0</span>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
   <button id="studio-toggle" hidden>Animation Studio</button>
@@ -169,7 +169,7 @@
   <div class="gate" id="gate">
     <div>
       <h2>Bob</h2>
-      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.3.1</span></div>
+      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.4.0</span></div>
       <div id="loading">
         <div class="bar"><div id="bar"></div></div>
         <div class="msg" id="loadMsg">Diggin' him up…</div>
@@ -206,6 +206,6 @@
       if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
-  <script type="module" src="./src/main.js?v=1.3.1" onerror="bobFail('Could not load ./src/main.js')"></script>
+  <script type="module" src="./src/main.js?v=1.4.0" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>

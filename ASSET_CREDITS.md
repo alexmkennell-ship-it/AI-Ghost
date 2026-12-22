@@ -24,3 +24,15 @@ The original mug, saddle, saddle rack and lantern post preserve their fitted att
 
 ## Frontier district (v1.3.0)
 Twenty-one meshes from the [Grab3D Cozy Wild West kit](https://grab3d.com/kits/cozy-wild-west/) and associated downloads are donated under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): saddle, bedroll, tumbleweed, saloon, general store, sheriff office, bank, barbershop, hotel, jail, storefront, covered wagon, stagecoach, wooden boardwalk, signpost, desert rock arch, mine entrance, saddlebags, boots, lasso, and gold pan. Adapted in Blender: reduced triangle counts and embedded textures, normalized interaction pivots for the saddle, bedroll and tumbleweed, fitted the town to the existing stage, added subtle window illumination. The remaining wardrobe and breakfast assets are archived separately; this release does not change the rig's clothes or add enterable interiors.
+
+
+## Fitted spirit wardrobe (v1.4.0)
+
+Each of these garments is distributed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted in Blender: selected clothing meshes, normalized their dimensions, reposed sleeves to Bob's T-pose, reduced polygon counts and textures, created compatible skin weights, combined same-material pieces, and added original tailored shirts and waistcoats. Runtime fabric colors are adjusted. The original cowboy stays intact; the new garments use the same skeleton and jaw, not a replacement character.
+
+* **[Pirate Coat](https://sketchfab.com/3d-models/pirate-coat-550d93c3a96742c0ab21562c933ed3fe)** — watermelonjustice (Captain Mercer).
+* **[1830s Frock Coat (Unbuttoned)](https://sketchfab.com/3d-models/1830s-frock-coat-unbuttoned-bb2d52721c394447904afa41f70ca56c)** — Digital Dressmaker (Dr. Ashcroft).
+* **[Evening Dress 1894](https://sketchfab.com/3d-models/evening-dress-1894-3fe75523c4fc44e6aae07d9497d85752)** — Tijerín Art Studio (Miss Addie).
+* **[Victorian Vampire](https://sketchfab.com/3d-models/victorian-vampire-668e21f076f047f7a1f21b18691f16ba)** — Queen Rose (Silas Vane; garment components, not a new character).
+
+The existing original hats, lower boots, and recolored male trousers are retained. The new costume pieces are not a full cloth-physics simulation. Existing licenses are unaffected.

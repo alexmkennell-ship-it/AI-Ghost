@@ -23,7 +23,7 @@ try:
   page.goto(base+'?projection=1&manual=1&low',wait_until='domcontentloaded',timeout=30000)
   page.wait_for_function("window.bobBooted",timeout=120000)
   s=lambda: page.evaluate("window.bobProjection.snapshot()")
-  assert s()['rig']=='blender' and s()['props']['western'],s()
+  assert s()['rig']=='blender' and s()['props']['western'] and s()['fittedWardrobe'],s()
   page.evaluate("""window.trace=[];let prev;
     function record(){const s=window.bobProjection.snapshot(),k=s.possession+'/'+s.costume;
      if(k!==prev){prev=k;window.trace.push({phase:s.possession,costume:s.costume,offstage:s.offstage,x:s.x,z:s.z});}

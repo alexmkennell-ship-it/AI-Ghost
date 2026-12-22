@@ -1,6 +1,6 @@
 // Local prerecorded activity dialogue. Shuffle each character/context without
 // repeating immediately; never ask the chat or TTS service to improvise.
-import bank from "./world-dialogue-data.js?v=1.3.1";
+import bank from "./world-dialogue-data.js?v=1.4.0";
 export function createWorldDialoguePicker(rng=Math.random){
  const cycles=new Map();
  return (spirit,kind)=>{

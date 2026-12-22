@@ -3,19 +3,20 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.3.1";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.0";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.3.1";
-import { loadCampsite } from "./campsite.js?v=1.3.1";
+import { createStage } from "./scene.js?v=1.4.0";
+import { loadCampsite } from "./campsite.js?v=1.4.0";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.3.1";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.0";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.3.1";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.0";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.3.1";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.3.1";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.3.1";
-import {createWardrobe} from "./wardrobe.js?v=1.3.1";
+import {createStudio} from "./studio.js?v=1.4.0";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.0";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.0";
+import {createWardrobe} from "./wardrobe.js?v=1.4.0";
+import {loadExtra} from "./extra-assets.js?v=1.4.0";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -234,6 +235,7 @@ async function loadRig() {
 // The Blender export includes its own clothes, 50 bones and retargeted clips.
 async function loadProjectionRig(){
   const loader=new GLTFLoader();
+  const clothing=loadExtra("wardrobe").catch(e=>{console.warn("Wardrobe download unavailable",e);return null;});
   const packed=await loadPackedRig(FBX_BASE,(received,total)=>{
     ui.bar.style.width=Math.round(received/total*100)+"%";
     ui.loadMsg.textContent="Diggin' up the refitted cowboy…";
@@ -259,7 +261,7 @@ async function loadProjectionRig(){
   model=container;home.copy(container.position);model.userData.rim=rim;
   mixer=new THREE.AnimationMixer(model);stage.scene.add(model);stage.fit(1.8);
   gltf.animations.forEach(a=>clips.set(a.name,a));
-  wardrobe=createWardrobe(container,head);
+  wardrobe=createWardrobe(container,head,await clothing,material=>ghostRim(material,rim));
   modernRig=true;rigInfo="Blender refit • "+boneList.length+" bones";sizeInfo="1.8m normalized";
   setBase(IDLE,0);
 }
@@ -1120,7 +1122,7 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
 window.bobProjection={
   trigger(kind){if(projection)director.request(kind);},
   summon:requestPossession,
-  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,fireVolume:fireAmbienceVolume(),dialogue:activity?.lineSpeaking?activity.line:null,story:activity?.story||null,clip:base};}
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",fittedWardrobe:wardrobe?.fitted??false,possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,fireVolume:fireAmbienceVolume(),dialogue:activity?.lineSpeaking?activity.line:null,story:activity?.story||null,clip:base};}
 };
 
 // ---------- animation studio ----------

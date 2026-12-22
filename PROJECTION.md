@@ -71,3 +71,9 @@ With projection sound enabled, a local fire crackle fades as Bob walks away from
 
 ## v1.3.1: Recorded idle and possession speech
 All 70 existing normal-mode idle/arrival/return/filler phrases (including each persona’s arrival and short wake/sleep lines) now have their own bundled local audio cues, so a missing Safari speech-synthesis voice does not silence them. Existing Cedar takes are unchanged. Activity lines can finish before Bob leaves the interaction, including the short wake-up routine. Projection stories honor mute, and pending playback is cancelled when sound is disabled. Regenerate the idle bank with `python scripts/build_idle_dialogue.py`. Live cloud chat still uses the existing voice path.
+
+## v1.4.0: Fitted character wardrobes
+
+Four distinct downloaded, licensed outfits have been fitted and skin-weighted in Blender. Each costume reuses the live skeleton and its existing walk, sitting, reaching, speech, jaw, and possession animations. The old cowboy clothing is selectively masked only while a spirit is present and restored exactly on Bob's return. Original hats, lower boots and male trousers are reused; Miss Addie has a weighted ankle-length gown. The clothing pack is loaded from local files with a checksum and falls back to the former wardrobe if the download fails. It adds no audio calls or AI charges. This is skeletal clothing deformation rather than cloth simulation, so extreme seated/reaching poses may have minor fabric intersections.
+
+Rebuild with `blender -b -t 4 --python scripts/build_fitted_wardrobe.py` (source GLBs in `../asset-work/wardrobe/`). See ASSET_CREDITS.md for attribution and changes.
