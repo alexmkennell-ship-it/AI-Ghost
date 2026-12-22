@@ -1,11 +1,11 @@
-// Bob the Bone Cowboy — v13 "Dust & Brass" rebuild.
+// Bob the Bone Cowboy — "Dust & Brass" rebuild.
 import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
 import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=camp-props-2";
+import { createStage } from "./scene.js?v=1.1.0";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
 import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback } from "./voice.js?v=iphone-speaker-1";
@@ -191,7 +191,7 @@ async function loadRig() {
   fbx.position.set(fbx.position.x - cx * k, fbx.position.y - box.min.y * k, fbx.position.z - cz * k);
   sizeInfo = `raw height ${h.toFixed(2)} → scale ${k.toFixed(4)}`;
 
-  const rim = { uRim: { value: 0.2 }, uRimColor: { value: stage.GHOST.clone() } };
+  const rim = { uRim: { value: 0.18 }, uRimColor: { value: stage.GHOST.clone() } };
   matReport.length = 0;
   const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.7, metalness: 0, emissive: 0x9dffd8, emissiveIntensity: 0.01 });
   ghostRim(boneMat, rim);
@@ -1076,7 +1076,7 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
 });
 window.bobProjection={
   trigger(kind){if(projection)director.request(kind);},
-  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,sound:soundWanted,story:activity?.story||null,clip:base};}
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,story:activity?.story||null,clip:base};}
 };
 
 // ---------- animation studio ----------
@@ -1216,9 +1216,8 @@ function frame() {
     jaw.quaternion.copy(jawClosed).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),jawOpening*.47));
   }
   if(model){applyPose(pose,false);updateCupAfterPose();}
-  if (model) model.userData.rim.uRim.value = 0.18 + energy * 0.8 + Math.sin(t * 1.3) * 0.05;
-
-  stage.update(dt, t, energy);
+  // Voice energy animates the jaw and head only. No speech-driven lighting.
+  stage.update(dt, t);
 }
 
 // ---------- UI ----------

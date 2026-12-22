@@ -60,7 +60,7 @@ export function createStage() {
   moon.position.set(2.5, 4, -4);
   scene.add(moon);
 
-  const spirit = new THREE.PointLight(GHOST, 1.2, 4, 2); // ghost glow, pulses when he talks
+  const spirit = new THREE.PointLight(GHOST, 0.5, 4, 2); // steady ghost accent, never driven by the voice meter
   spirit.position.set(0, 1.2, 0.6);
   scene.add(spirit);
 
@@ -76,7 +76,7 @@ export function createStage() {
   // glowing summoning ring under his boots
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.62, 0.66, 96),
-    new THREE.MeshBasicMaterial({ color: GHOST, transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: GHOST, transparent: true, opacity: 0.35, toneMapped: false, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.005;
@@ -84,7 +84,7 @@ export function createStage() {
 
   const pool = new THREE.Mesh(
     new THREE.CircleGeometry(1.4, 64),
-    new THREE.MeshBasicMaterial({ map: radialTexture(), color: GHOST, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })
+    new THREE.MeshBasicMaterial({ map: radialTexture(), color: GHOST, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending })
   );
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.004;
@@ -146,12 +146,11 @@ export function createStage() {
   window.addEventListener("resize", onResize);
   onResize();
 
-  let focus = 0; // 0 = wide, 1 = pushed in
   const camPos = new THREE.Vector3();
 
-  function update(dt, t, energy) {
-    focus += ((energy > 0.02 ? 1 : 0) - focus) * Math.min(1, dt * 0.8);
-    const d = frame.dist * (1 - 0.06 * focus);
+  function update(dt, t) {
+    // Keep the framing steady; voice loudness belongs to the jaw, not the camera.
+    const d = frame.dist;
     camPos.set(
       projection ? 0 : Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
       frame.look.y + 0.15 - (projection?0:pointer.y * 0.15) + (projection?0:Math.sin(t * 0.21) * 0.04),
@@ -170,9 +169,6 @@ export function createStage() {
       camera.position.lerp(camPos, Math.min(1, dt * 2.5));camera.lookAt(frame.look);
     }
 
-    spirit.intensity = 0.5 + energy * 4 + Math.sin(t * 2.1) * 0.15;
-    ring.material.opacity = 0.35 + energy * 1.6 + Math.sin(t * 1.7) * 0.08;
-    pool.material.opacity = 0.16 + energy * 0.6;
     lantern.intensity = 30 + Math.sin(t * 9) * 0.8 + Math.sin(t * 23) * 0.5; // lantern flicker
     dust.userData.tick(t);
     props?.tick(t, dt);
@@ -185,6 +181,7 @@ export function createStage() {
     return props?.pick(ray);
   };
   return { THREE, scene, camera, renderer, fit, update, pointer, GHOST, props, hitProp,
+    ghostLighting(){return {spirit:spirit.intensity,ring:ring.material.opacity,pool:pool.material.opacity};},
     setStudio(view){studioView=view;},
     setProjection(on) { projection=on; props?.setProjection(on); ring.visible=!on; pool.visible=!on; fit(frame.height); }
   };

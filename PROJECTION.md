@@ -47,3 +47,12 @@ For deliberate new conversations, the existing server-side Worker receives the r
 
 ### iPhone / iPad speaker routing
 Apple mobile browsers may switch to the phone receiver/communication audio route when speech recognition and media playback overlap. Bob now requests the Audio Session API's `playback` category whenever he speaks or plays a story (where supported). On iPhone/iPad, the microphone is off by default at wake-up, and a single tap starts one recognition turn without needing the wake phrase. After the final transcript, the recognizer is aborted, its end event awaited, and playback category restored before speech; an extra short delay allows the device route to settle. Recognition does not restart automatically on Apple mobile. Desktop/non-Apple browsers keep the opt-in hands-free behavior after the introduction. Projection still has no microphone or cloud requests. Bluetooth/headphone selections and physical speaker routing ultimately remain controlled by iOS; tests mock the category and recognition lifecycle and do not certify actual iPhone hardware.
+
+### v1.1.0 — steady speech lighting
+The version is displayed on the wake screen, the normal HUD and the transient
+projection controls. Projection remains free of labels when controls hide.
+The old audio-reactive ghost point light, rim shader, floor ring and glow caused
+syllable-by-syllable flashes; they now use steady idle values. The audio meter
+still drives the independent jaw and subtle head motion. The campfire, lantern
+and explicit weather events are unchanged. Camera framing no longer responds to
+the voice meter. The package version and cache-busted release script URLs agree.

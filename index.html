@@ -34,6 +34,10 @@
       color:var(--bone);text-shadow:0 0 18px var(--ghost-dim),0 2px 0 #000}
     .brand p{margin:2px 0 0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--ghost);opacity:.75}
 
+    .version{display:block;margin-top:5px;color:var(--bone);opacity:.65;font-size:10px;letter-spacing:.08em;font-variant-numeric:tabular-nums;text-transform:none}
+    #projection-version{display:none;position:fixed;right:22px;top:max(18px,env(safe-area-inset-top));z-index:12;pointer-events:none}
+    body.projection.controls-visible:not(.studio-open) #projection-version{display:block}
+
     .status{position:fixed;top:max(22px,env(safe-area-inset-top));right:22px;z-index:5;display:flex;align-items:center;gap:8px;
       padding:7px 13px;border-radius:999px;background:var(--glass);border:1px solid var(--line);
       backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
@@ -122,7 +126,8 @@
   <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p></header>
+  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.1.0</span></header>
+  <span class="version" id="projection-version">v1.1.0</span>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
   <button id="studio-toggle" hidden>Animation Studio</button>
@@ -147,7 +152,7 @@
   <div class="gate" id="gate">
     <div>
       <h2>Bob</h2>
-      <div class="sub">the bone cowboy</div>
+      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.1.0</span></div>
       <div id="loading">
         <div class="bar"><div id="bar"></div></div>
         <div class="msg" id="loadMsg">Diggin' him up…</div>
@@ -184,6 +189,6 @@
       if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
-  <script type="module" src="./src/main.js?v=iphone-speaker-1" onerror="bobFail('Could not load ./src/main.js')"></script>
+  <script type="module" src="./src/main.js?v=1.1.0" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>

@@ -38,9 +38,17 @@ try:
   page.goto(base+'?low&manual=1',wait_until='domcontentloaded',timeout=30000)
   page.wait_for_function("window.bobBooted",timeout=120000)
   assert 'Tap the microphone' in page.locator('#wake-hint').inner_text()
+  assert page.locator('#gate-version').inner_text()=='v1.1.0'
+  assert page.locator('#app-version').inner_text()=='v1.1.0'
+  lights=page.evaluate("window.bobProjection.snapshot().ghostLighting")
+  assert lights=={'spirit':.5,'ring':.35,'pool':.16,'rim':.18},lights
   page.locator('#wake').click()
   page.wait_for_function("window.bobProjection.snapshot().state==='talking'&&window.bobProjection.snapshot().jaw>.12",timeout=30000)
   assert page.evaluate("navigator.audioSession.type")=='playback'
+  # Real Cedar audio opens the jaw but cannot brighten the scene or model.
+  for _ in range(12):
+   assert page.evaluate("window.bobProjection.snapshot().ghostLighting")==lights
+   page.wait_for_timeout(80)
   assert 'start' not in page.evaluate('window.audioRouteLog')
   page.wait_for_function("window.bobProjection.snapshot().state==='idle'",timeout=30000)
   page.locator('#mic').click()
@@ -48,6 +56,7 @@ try:
   assert page.evaluate('window.mockMic.continuous') is False
   page.evaluate('window.mockMic.result("What is your name?")')
   page.wait_for_function("window.bobProjection.snapshot().state==='talking'&&window.bobProjection.snapshot().jaw>.12",timeout=30000)
+  assert page.evaluate("window.bobProjection.snapshot().ghostLighting")==lights
   log=page.evaluate('window.audioRouteLog')
   assert log.index('start')<log.index('abort')<log.index('end')
   assert log.index('route:playback',log.index('end'))>log.index('end')
@@ -57,6 +66,6 @@ try:
   assert not page.locator('#mic').evaluate('(el)=>el.classList.contains("on")')
   assert not [u for u in requests if 'workers.dev' in u or 'openai.com' in u]
   assert not errors,errors
-  print('PASS: iPhone wake and tap-to-talk, release before reply, jaw, no reopened mic or cloud calls',log,flush=True)
+  print('PASS: iPhone wake and tap-to-talk, release before reply, jaw and steady lighting, no reopened mic or cloud calls',log,flush=True)
   browser.close()
 finally:server.terminate()
