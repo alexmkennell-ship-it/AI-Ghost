@@ -4,11 +4,13 @@ Source files live in ../asset-work/wardrobe (credits in ASSET_CREDITS.md).
 A small named-joint armature carries the garment's skin weights. The browser
 binds these weights to Bob's actual skeleton, so no duplicate animated rig.
 """
-import bpy, math, gzip, hashlib, json
+import bpy, math, gzip, hashlib, json, sys
 from pathlib import Path
 from mathutils import Vector, Matrix
 repo=Path(__file__).resolve().parents[1];source=repo.parent/'asset-work/wardrobe'
 bpy.ops.wm.read_factory_settings(use_empty=True)
+sys.path.insert(0,str(repo/'scripts'))
+from build_headwear import build_headwear
 def smooth(x,a,b):
  t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
 def mix(a,b,t):return a*(1-t)+b*t
@@ -16,7 +18,8 @@ def mix(a,b,t):return a*(1-t)+b*t
 def adapt(id,p):
  x,d,z=p;sign=1 if x>=0 else -1;ax=abs(x)
  if id=='addie':
-  x*=1.24;d=(d-.045)*1.05+.018;z=.095+(z-.016)*.865
+  x*=1.24;d=(d-.045)*1.02+.018;z=.125+(z-.016)*.847
+  x*=1-.13*smooth(.97-z,0,.60)
   # A puff sleeve should end around the upper arm rather than hang over the ribcage.
   return Vector((x,d,z))
  # Shoulder pivot, cuff, independently scaled torso, and normalized hem.
@@ -27,11 +30,13 @@ def adapt(id,p):
  }
  sx,sz,wx,wz,bodyx,bodyz,top,topout,depth,dc,amin,amax,zmin,zmax=specs[id]
  body=Vector((x*bodyx,(d-dc)*depth+.018,topout+(z-top)*bodyz))
+ body.x*=1-.065*smooth(.99-body.z,0,.32)
+ if id=='silas' and body.z<.94:body.z=.94+(body.z-.94)*.77
  # Flatten A-pose sleeves to the same shoulder/elbow/wrist line as Bob.
  # Keep the torso and long hems intact; blend the shoulder transition.
  ux=wx-sx;uz=wz-sz;L=math.hypot(ux,uz);ux/=L;uz/=L
  u=(ax-sx)*ux+(z-sz)*uz;v=-(ax-sx)*uz+(z-sz)*ux
- target=Vector((sign*(.19+u*.51/L),(d-dc)*depth+.025,1.333+v*.85))
+ target=Vector((sign*min(.667,.19+u*.455/L),(d-dc)*depth*.76+.025,1.333+v*.67))
  # High-x cuff verts are definitely sleeves. At armpit height, gradually
  # blend the two transforms, avoiding a seam between sleeve and torso.
  weight=smooth(ax,amin,amax)*smooth(z,zmin,zmax) if id=="mercer" else smooth(ax,amin,amax)*max(smooth(z,zmin,zmax),smooth(ax,amax,amax+.06))
@@ -53,9 +58,9 @@ bpy.ops.object.mode_set(mode='OBJECT')
 def weights(id,v):
  x,y,z=v;side='Left' if x>=0 else 'Right';a=abs(x)
  if z<.99:
-  t=smooth(.99-z,0,.34)*(.92 if id=='addie' else .85)
+  t=smooth(.99-z,0,.34)*(.92 if id=='addie' else .85) if id in ('addie','silas') else smooth(.99-z,0,.19)
   # Smooth across the centre seam, especially the dress, as legs separate.
-  lr=smooth(x,-.12,.12);k=smooth(.56-z,0,.21) if id=='addie' else 0
+  lr=smooth(x,-.12,.12) if id in ('addie','silas') else smooth(x,-.055,.055);k=smooth(.56-z,0,.21) if id=='addie' else 0
   return {'Hips':1-t,'LeftUpLeg':t*lr*(1-k),'RightUpLeg':t*(1-lr)*(1-k),'LeftLeg':t*lr*k,'RightLeg':t*(1-lr)*k}
  torso={}
  levels=[(.99,'Hips'),(1.07,'Spine'),(1.16,'Spine1'),(1.265,'Spine2')]
@@ -147,12 +152,12 @@ for id,color in [('mercer',(.055,.11,.19)),('ashcroft',(.28,.18,.095)),('silas',
  vest=plain(id+'__original vest',color);shirt=plain(id+'__original linen',(.78,.69,.52));brass=plain(id+'__original button',(.44,.29,.12));dark=plain(id+'__original cravat',(.035,.028,.025))
  # Waist taper, broad chest, collar taper. Kept closer than jacket fronts.
  if id!='silas':
-  loft(id,'tailored waistcoat',[(.99,.139,.09,.014),(1.045,.142,.103,.014),(1.16,.155,.105,.014),(1.265,.163,.10,.013),(1.315,.112,.079,.012)],vest)
+  loft(id,'tailored waistcoat',[(.99,.133,.084,.014),(1.045,.137,.094,.014),(1.16,.148,.097,.014),(1.265,.154,.092,.013),(1.315,.107,.073,.012)],vest)
  else:
   # The magician's source jacket already has a closed front and buttons.
   # Underlay only a narrow shirt so it doesn't protrude through the lapels.
   loft(id,'inner waistcoat',[(1.00,.098,.061,.018),(1.16,.107,.062,.018),(1.30,.077,.052,.017)],vest)
- loft(id,'linen stand collar',[(1.255,.094,.080,.008),(1.33,.085,.071,.009),(1.385,.056,.057,.011),(1.412,.057,.056,.012)],shirt)
+ loft(id,'linen stand collar',[(1.255,.086,.069,.008),(1.33,.073,.060,.009),(1.385,.048,.048,.011),(1.405,.050,.049,.012)],shirt)
  for i in range(4):
   z=1.27-i*.057
   if id=='mercer':
@@ -161,7 +166,7 @@ for id,color in [('mercer',(.055,.11,.19)),('ashcroft',(.28,.18,.095)),('silas',
  if id=='silas':
   button(id,dark,-.026,-.067,1.35,.019,(1.45,.45,.67));button(id,dark,.026,-.067,1.35,.019,(1.45,.45,.67));button(id,brass,0,-.082,1.35,.008)
  elif id=='ashcroft':
-  button(id,dark,0,-.071,1.345,.031,(1.5,.45,.7))
+  button(id,dark,-.018,-.061,1.345,.015,(1.25,.40,.61));button(id,dark,.018,-.061,1.345,.015,(1.25,.40,.61));button(id,dark,0,-.068,1.345,.008)
 
 # Join same-material pieces, reducing draw calls on phones and the Pi. Skin
 # weights and UVs survive; different materials remain individually editable.
@@ -177,13 +182,14 @@ for (id,material),objects in batches.items():
  if len(objects)>1:bpy.ops.object.join()
  o=bpy.context.object;o.name=id+'__'+material[0].split('__')[-1];joined.append(o)
 kept=joined
+headwear=build_headwear()
 # Store attribution in the editable Blender checkpoint itself.
 credits=bpy.data.texts.new('Wardrobe source credits')
 credits.write((source/'SOURCES.md').read_text()+'\nAdapted in Blender: resized/reposed sleeves, fitted, retopologized by decimation, normalized skin weights, added original waistcoats, reduced textures. Runtime tinting is in src/wardrobe.js.\n')
 # Source garments are kept independently editable in Blender; only selected
 # fitted meshes and the compact joint map go to the browser.
 bpy.ops.object.select_all(action='DESELECT');arm.select_set(True)
-for o in kept:o.select_set(True)
+for o in [*kept,*headwear]:o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.ops.outliner.orphans_purge(do_local_ids=True,do_linked_ids=True,do_recursive=True)
 bpy.context.preferences.filepaths.save_version=0

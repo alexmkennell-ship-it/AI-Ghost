@@ -3,20 +3,20 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.0";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.1";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.4.0";
-import { loadCampsite } from "./campsite.js?v=1.4.0";
+import { createStage } from "./scene.js?v=1.4.1";
+import { loadCampsite } from "./campsite.js?v=1.4.1";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.0";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.1";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.0";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.1";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.4.0";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.0";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.0";
-import {createWardrobe} from "./wardrobe.js?v=1.4.0";
-import {loadExtra} from "./extra-assets.js?v=1.4.0";
+import {createStudio} from "./studio.js?v=1.4.1";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.1";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.1";
+import {createWardrobe,clearHangingSleeves} from "./wardrobe.js?v=1.4.1";
+import {loadExtra} from "./extra-assets.js?v=1.4.1";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -1359,6 +1359,11 @@ function frame() {
     overlay.set(head,head.quaternion.clone());head.quaternion.multiply(lookQ.setFromEuler(look));
   }
   if (model && state !== "asleep") spreadArms();
+  if(model&&wardrobe?.fitted&&currentSpirit!=="bob"&&!studioActive&&
+     !["Sitting","Sleeping"].includes(base)&&
+     (!activity||walk.active)&&(!possession||walk.active)){
+    clearHangingSleeves(model,currentSpirit,bone=>{if(!overlay.has(bone))overlay.set(bone,bone.quaternion.clone());});
+  }
   const pose=model?currentPose(now):{};
   if(model)applyPose(pose,true);
   applyWorldReach(now);

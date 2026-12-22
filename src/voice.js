@@ -1,12 +1,12 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.0";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.1";
 
-import dialogueBank from "./world-dialogue-data.js?v=1.4.0";
-import idleBank from "./idle-dialogue-data.js?v=1.4.0";
-import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.0";
-import {SPIRITS} from "./spirits.js?v=1.4.0";
+import dialogueBank from "./world-dialogue-data.js?v=1.4.1";
+import idleBank from "./idle-dialogue-data.js?v=1.4.1";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.1";
+import {SPIRITS} from "./spirits.js?v=1.4.1";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 

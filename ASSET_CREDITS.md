@@ -35,4 +35,4 @@ Each of these garments is distributed under [Creative Commons Attribution 4.0](h
 * **[Evening Dress 1894](https://sketchfab.com/3d-models/evening-dress-1894-3fe75523c4fc44e6aae07d9497d85752)** — Tijerín Art Studio (Miss Addie).
 * **[Victorian Vampire](https://sketchfab.com/3d-models/victorian-vampire-668e21f076f047f7a1f21b18691f16ba)** — Queen Rose (Silas Vane; garment components, not a new character).
 
-The existing original hats, lower boots, and recolored male trousers are retained. The new costume pieces are not a full cloth-physics simulation. Existing licenses are unaffected.
+Bob’s original cowboy hat, lower boots, and recolored male trousers are retained. The possession characters’ new fitted hats and spectacles are original Blender meshes, with baked fabric textures. The new costume pieces are not a full cloth-physics simulation. Existing licenses are unaffected.

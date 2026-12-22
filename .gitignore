@@ -5,3 +5,5 @@ dist/
 *.blend2
 
 models/bob-projection.glb
+
+__pycache__/
