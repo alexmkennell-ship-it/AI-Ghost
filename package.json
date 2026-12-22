@@ -1,6 +1,6 @@
 {
   "name": "ai-ghost",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Bob the Bone Cowboy \u2014 AI Ghost Project using Vite and Three.js",
   "type": "module",
   "scripts": {

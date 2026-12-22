@@ -1,6 +1,8 @@
 """Build bundled, original campfire recordings entirely offline with FFmpeg/libflite."""
-import json,subprocess,tempfile,wave,random,math,struct
+import json,subprocess,tempfile,wave,random,math,struct,sys
 from pathlib import Path
+if "--legacy-synthetic" not in sys.argv:
+ raise SystemExit("The released stories are permanent Cedar recordings. Use --legacy-synthetic only to deliberately regenerate the old fallback set.")
 out=Path(__file__).resolve().parents[1]/'stories';out.mkdir(parents=True,exist_ok=True)
 stories=[
  ("horse","I once had a horse named Whiskey. Finest horse in the whole territory. Only problem was, every time I said giddy up, he sat down. Turns out he was trained by a fella who owned a very stubborn mule. We got along just fine."),

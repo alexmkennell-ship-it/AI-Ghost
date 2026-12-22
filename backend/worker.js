@@ -46,6 +46,7 @@ export default {
       return obj?new Response(obj.body,{headers:{"Content-Type":"audio/mpeg","Cache-Control":"public,max-age=3600"}}):json({error:"Sample unavailable"},404);
     }
     if(url.pathname.startsWith("/voice-job"))return json({error:"Recording job closed"},410);
+    if(url.pathname==="/story-recording")return json({error:"Story recording job closed"},410);
     if(url.pathname.startsWith("/models/")){
       const key=url.pathname.slice("/models/".length);
       if(key.startsWith("bob-audio-build/"))return new Response("Model not found",{status:404,headers:cors});

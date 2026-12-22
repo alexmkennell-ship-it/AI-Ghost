@@ -2,7 +2,7 @@
 // Bob application. Hardware-only limitations were updated for the 3D rig.
 // All values here are public fictional character settings, not Pi credentials.
 import recordings from "./voice-recordings.js";
-import {SPIRITS,spiritPrompt} from "./spirits.js?v=1.4.2";
+import {SPIRITS,spiritPrompt} from "./spirits.js?v=1.4.3";
 
 export const ORIGINAL_VOICE=Object.freeze({
   voice:"cedar", pitch:0, speed:1, volume:.10, loudness:true,
