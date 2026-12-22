@@ -1,0 +1,13 @@
+{
+  "name": "ghostaiv1",
+  "main": "backend/worker.js",
+  "compatibility_date": "2024-10-16",
+  "workers_dev": true,
+  "keep_vars": true,
+  "r2_buckets": [
+    {
+      "binding": "BOB_MODELS",
+      "bucket_name": "bob-animations"
+    }
+  ]
+}

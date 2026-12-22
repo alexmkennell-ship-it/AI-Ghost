@@ -1,7 +1,7 @@
 export default {
-  "bytes": 1388828,
-  "sha256": "b749fcaace87cafb1ef0864598fbb15cc5c9cbb949eb4e7ce75231e890b2a8c7",
-  "duration": 231.36091666666667,
+  "bytes": 1806716,
+  "sha256": "6749ff567906def5b52ebffaead8d9fa8bff35535f031342c06b92d7be6ba11f",
+  "duration": 301.024,
   "parts": [
     {
       "name": "world-dialogue.mp3.part01",
@@ -13,7 +13,11 @@ export default {
     },
     {
       "name": "world-dialogue.mp3.part03",
-      "bytes": 428828
+      "bytes": 480000
+    },
+    {
+      "name": "world-dialogue.mp3.part04",
+      "bytes": 366716
     }
   ],
   "lines": {
@@ -22,84 +26,84 @@ export default {
         {
           "text": "Reckon these old bones could use a little sunshine.",
           "offset": 0.1,
-          "duration": 3.2955
+          "duration": 3.912
         },
         {
           "text": "Now that's a good fire. Nothing like a spell of quiet.",
-          "offset": 3.6155,
-          "duration": 3.75079
+          "offset": 4.232,
+          "duration": 4.464
         }
       ],
       "coffee": [
         {
           "text": "Strong enough to wake the dead. Trust me on that.",
-          "offset": 7.58629,
-          "duration": 3.16192
+          "offset": 8.916,
+          "duration": 3.72
         },
         {
           "text": "Mighty fine coffee. Nobody ever said I needed a stomach.",
-          "offset": 10.96821,
-          "duration": 4.10704
+          "offset": 12.856,
+          "duration": 3.768
         }
       ],
       "lantern": [
         {
           "text": "Come on, little light. Don't quit on me now.",
-          "offset": 15.29525,
-          "duration": 3.30883
+          "offset": 16.844,
+          "duration": 3.504
         },
         {
           "text": "There we go. Bright as a firefly.",
-          "offset": 18.82408,
-          "duration": 2.69458
+          "offset": 20.568,
+          "duration": 2.76
         }
       ],
       "wildlife": [
         {
           "text": "Well, hello there, little critter.",
-          "offset": 21.73867,
-          "duration": 2.35558
+          "offset": 23.548,
+          "duration": 3.048
         },
         {
           "text": "Somebody else is out enjoyin' the evening.",
-          "offset": 24.31425,
-          "duration": 3.18379
+          "offset": 26.816,
+          "duration": 2.904
         }
       ],
       "tumbleweed": [
         {
           "text": "There goes a tumbleweed. That fella never sits still.",
-          "offset": 27.71804,
-          "duration": 3.5785
+          "offset": 29.94,
+          "duration": 4.2
         },
         {
           "text": "Even the tumbleweeds got somewhere to be.",
-          "offset": 31.51654,
-          "duration": 2.5645
+          "offset": 34.36,
+          "duration": 3.0
         }
       ],
       "thunder": [
         {
           "text": "Easy now. Just the clouds bumpin' elbows.",
-          "offset": 34.30104,
-          "duration": 3.45204
+          "offset": 37.58,
+          "duration": 3.648
         },
         {
           "text": "That was a mighty big drum in the sky.",
-          "offset": 37.97308,
-          "duration": 2.40642
+          "offset": 41.448,
+          "duration": 2.664
         }
       ],
       "nap": [
         {
           "text": "Well, I reckon I needed that little snooze.",
-          "offset": 40.5995,
-          "duration": 3.00154
+          "offset": 44.332,
+          "duration": 3.648
         },
         {
           "text": "Morning already? My bones feel brand new.",
-          "offset": 43.82104,
-          "duration": 3.17054
+          "offset": 48.2,
+          "duration": 4.32
         }
       ]
     },
@@ -107,85 +111,85 @@ export default {
       "fire": [
         {
           "text": "A fine hearth. Could warm a whole crew by that.",
-          "offset": 47.21158,
-          "duration": 3.25467
+          "offset": 52.74,
+          "duration": 5.04
         },
         {
           "text": "The ocean never smelled quite like a campfire.",
-          "offset": 50.68625,
-          "duration": 3.97654
+          "offset": 58.0,
+          "duration": 4.632
         }
       ],
       "coffee": [
         {
           "text": "Ah! A proper cup before setting sail.",
-          "offset": 54.88279,
-          "duration": 3.08162
+          "offset": 62.852,
+          "duration": 4.392
         },
         {
           "text": "Steady as she goes. That's a hot one.",
-          "offset": 58.18442,
-          "duration": 3.40704
+          "offset": 67.464,
+          "duration": 4.392
         }
       ],
       "lantern": [
         {
           "text": "A light on the horizon! Keep it burning.",
-          "offset": 61.81146,
-          "duration": 3.0615
+          "offset": 72.076,
+          "duration": 3.648
         },
         {
           "text": "There. Every captain needs a reliable lantern.",
-          "offset": 65.09296,
-          "duration": 3.93125
+          "offset": 75.944,
+          "duration": 4.224
         }
       ],
       "wildlife": [
         {
           "text": "Ahoy, small fellow! You have the watch.",
-          "offset": 69.24421,
-          "duration": 3.37233
+          "offset": 80.388,
+          "duration": 5.76
         },
         {
           "text": "A landlubber with feathers. Well, I'll be.",
-          "offset": 72.83654,
-          "duration": 3.77683
+          "offset": 86.368,
+          "duration": 3.528
         }
       ],
       "tumbleweed": [
         {
           "text": "Look at that little thing roll with the wind.",
-          "offset": 76.83338,
-          "duration": 2.79712
+          "offset": 90.116,
+          "duration": 3.96
         },
         {
           "text": "Fair winds, little tumbleweed!",
-          "offset": 79.8505,
-          "duration": 2.37354
+          "offset": 94.296,
+          "duration": 2.712
         }
       ],
       "thunder": [
         {
           "text": "Bit of thunder, crew. All is well.",
-          "offset": 82.44404,
-          "duration": 3.29629
+          "offset": 97.228,
+          "duration": 3.6
         },
         {
           "text": "Storm on the horizon. Batten down the biscuits!",
-          "offset": 85.96033,
-          "duration": 3.81396
+          "offset": 101.048,
+          "duration": 4.272
         }
       ],
       "nap": [
         {
           "text": "Back on watch! Hope the crew behaved.",
-          "offset": 89.99429,
-          "duration": 3.08317
+          "offset": 105.54,
+          "duration": 3.96
         },
         {
           "text": "A captain deserves a little rest now and then.",
-          "offset": 93.29746,
-          "duration": 3.81517
+          "offset": 109.72,
+          "duration": 3.912
         }
       ]
     },
@@ -193,85 +197,85 @@ export default {
       "fire": [
         {
           "text": "Remarkable. Thermodynamics, right before our very eyes.",
-          "offset": 97.33262,
-          "duration": 3.93521
+          "offset": 113.852,
+          "duration": 5.208
         },
         {
           "text": "An excellent source of radiant energy!",
-          "offset": 101.48783,
-          "duration": 2.33892
+          "offset": 119.28,
+          "duration": 2.976
         }
       ],
       "coffee": [
         {
           "text": "A splendid experiment in liquid alertness.",
-          "offset": 104.04675,
-          "duration": 2.70367
+          "offset": 122.476,
+          "duration": 4.728
         },
         {
           "text": "Quite an aromatic specimen, if I do say so.",
-          "offset": 106.97042,
-          "duration": 3.13117
+          "offset": 127.424,
+          "duration": 3.96
         }
       ],
       "lantern": [
         {
           "text": "Combustion restored. A most satisfactory result.",
-          "offset": 110.32158,
-          "duration": 3.15483
+          "offset": 131.604,
+          "duration": 4.68
         },
         {
           "text": "Aha! The scientific method triumphs again.",
-          "offset": 113.69642,
-          "duration": 2.80196
+          "offset": 136.504,
+          "duration": 3.768
         }
       ],
       "wildlife": [
         {
           "text": "Observe the delicate little creature. Wonderful!",
-          "offset": 116.71837,
-          "duration": 2.74479
+          "offset": 140.492,
+          "duration": 3.696
         },
         {
           "text": "I wonder what that little fellow is searching for.",
-          "offset": 119.68317,
-          "duration": 2.66796
+          "offset": 144.408,
+          "duration": 3.768
         }
       ],
       "tumbleweed": [
         {
           "text": "An excellent demonstration of rolling motion.",
-          "offset": 122.57112,
-          "duration": 2.56188
+          "offset": 148.396,
+          "duration": 4.632
         },
         {
           "text": "Fascinating. A plant with excellent travelling habits.",
-          "offset": 125.353,
-          "duration": 3.50579
+          "offset": 153.248,
+          "duration": 4.2
         }
       ],
       "thunder": [
         {
           "text": "Nothing to fear. Sound travels through the air!",
-          "offset": 129.07879,
-          "duration": 2.65946
+          "offset": 157.668,
+          "duration": 3.384
         },
         {
           "text": "An impressive atmospheric phenomenon, indeed.",
-          "offset": 131.95825,
-          "duration": 3.02283
+          "offset": 161.272,
+          "duration": 4.104
         }
       ],
       "nap": [
         {
           "text": "The experiment in resting was a success.",
-          "offset": 135.20108,
-          "duration": 2.54146
+          "offset": 165.596,
+          "duration": 3.576
         },
         {
           "text": "My, how refreshing. Back to scientific inquiry!",
-          "offset": 137.96254,
-          "duration": 3.25196
+          "offset": 169.392,
+          "duration": 5.256
         }
       ]
     },
@@ -279,85 +283,85 @@ export default {
       "fire": [
         {
           "text": "Come warm yourself, dear. There's room for everyone.",
-          "offset": 141.4345,
-          "duration": 3.4815
+          "offset": 174.868,
+          "duration": 4.944
         },
         {
           "text": "Isn't that a lovely little fire?",
-          "offset": 145.136,
-          "duration": 2.28775
+          "offset": 180.032,
+          "duration": 3.216
         }
       ],
       "coffee": [
         {
           "text": "A nice warm cup does wonders for the spirit.",
-          "offset": 147.64375,
-          "duration": 2.60754
+          "offset": 183.468,
+          "duration": 4.632
         },
         {
           "text": "Now we just need a little biscuit to go with it.",
-          "offset": 150.47129,
-          "duration": 2.92617
+          "offset": 188.32,
+          "duration": 3.744
         }
       ],
       "lantern": [
         {
           "text": "There you are, little lantern. All better.",
-          "offset": 153.61746,
-          "duration": 2.80733
+          "offset": 192.284,
+          "duration": 4.896
         },
         {
           "text": "A little light makes the world feel much friendlier.",
-          "offset": 156.64479,
-          "duration": 3.17646
+          "offset": 197.4,
+          "duration": 4.632
         }
       ],
       "wildlife": [
         {
           "text": "Oh, look at the darling little visitor!",
-          "offset": 160.04125,
-          "duration": 2.51679
+          "offset": 202.252,
+          "duration": 4.368
         },
         {
           "text": "Hello, sweetheart. Are you looking for your supper?",
-          "offset": 162.77804,
-          "duration": 3.78008
+          "offset": 206.84,
+          "duration": 4.32
         }
       ],
       "tumbleweed": [
         {
           "text": "Off it goes, dancing all the way.",
-          "offset": 166.77812,
-          "duration": 2.47629
+          "offset": 211.38,
+          "duration": 3.888
         },
         {
           "text": "Well, that little fellow is in a terrible hurry.",
-          "offset": 169.47442,
-          "duration": 3.12742
+          "offset": 215.488,
+          "duration": 3.792
         }
       ],
       "thunder": [
         {
           "text": "It's only the clouds, love. We're quite all right.",
-          "offset": 172.82183,
-          "duration": 3.21508
+          "offset": 219.5,
+          "duration": 4.44
         },
         {
           "text": "The sky is making music tonight!",
-          "offset": 176.25692,
-          "duration": 2.57888
+          "offset": 224.16,
+          "duration": 3.84
         }
       ],
       "nap": [
         {
           "text": "A little rest is good for everybody, dear.",
-          "offset": 179.05579,
-          "duration": 3.04733
+          "offset": 228.22,
+          "duration": 4.272
         },
         {
           "text": "There now. Ready for another lovely day.",
-          "offset": 182.32313,
-          "duration": 2.70696
+          "offset": 232.712,
+          "duration": 3.792
         }
       ]
     },
@@ -365,85 +369,85 @@ export default {
       "fire": [
         {
           "text": "Behold! Warmth without a single woolly mitten.",
-          "offset": 185.25008,
-          "duration": 2.85733
+          "offset": 236.724,
+          "duration": 4.32
         },
         {
           "text": "The flames are doing a splendid little dance.",
-          "offset": 188.32742,
-          "duration": 2.82521
+          "offset": 241.264,
+          "duration": 4.92
         }
       ],
       "coffee": [
         {
           "text": "For my next trick, the coffee shall disappear.",
-          "offset": 191.37262,
-          "duration": 3.10521
+          "offset": 246.404,
+          "duration": 3.864
         },
         {
           "text": "A potion of wakefulness! Also known as breakfast.",
-          "offset": 194.69783,
-          "duration": 3.4655
+          "offset": 250.488,
+          "duration": 4.656
         }
       ],
       "lantern": [
         {
           "text": "And by magic, let there be light!",
-          "offset": 198.38333,
-          "duration": 2.45662
+          "offset": 255.364,
+          "duration": 3.6
         },
         {
           "text": "Ta da! Even a lantern deserves an encore.",
-          "offset": 201.05996,
-          "duration": 3.18388
+          "offset": 259.184,
+          "duration": 5.952
         }
       ],
       "wildlife": [
         {
           "text": "An unexpected member of our audience! Welcome!",
-          "offset": 204.46383,
-          "duration": 3.17517
+          "offset": 265.356,
+          "duration": 5.112
         },
         {
           "text": "Look! Our newest performer has arrived.",
-          "offset": 207.859,
-          "duration": 2.61925
+          "offset": 270.688,
+          "duration": 4.2
         }
       ],
       "tumbleweed": [
         {
           "text": "Our grand rolling performer takes the stage!",
-          "offset": 210.69825,
-          "duration": 2.95587
+          "offset": 275.108,
+          "duration": 3.12
         },
         {
           "text": "A travelling act! Give that tumbleweed a round of applause.",
-          "offset": 213.87412,
-          "duration": 3.80446
+          "offset": 278.448,
+          "duration": 4.752
         }
       ],
       "thunder": [
         {
           "text": "Marvelous sound effects! Who's doing the lighting?",
-          "offset": 217.89858,
-          "duration": 3.15817
+          "offset": 283.42,
+          "duration": 4.464
         },
         {
           "text": "That was quite an entrance, dear thunder!",
-          "offset": 221.27675,
-          "duration": 2.87983
+          "offset": 288.104,
+          "duration": 3.648
         }
       ],
       "nap": [
         {
           "text": "And now, the amazing waking skeleton!",
-          "offset": 224.37658,
-          "duration": 2.94579
+          "offset": 291.972,
+          "duration": 3.912
         },
         {
           "text": "Thank you, thank you. I rehearsed that nap all day.",
-          "offset": 227.54237,
-          "duration": 3.69854
+          "offset": 296.104,
+          "duration": 4.8
         }
       ]
     }

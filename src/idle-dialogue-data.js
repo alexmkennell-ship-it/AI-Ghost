@@ -1,7 +1,7 @@
 export default {
-  "bytes": 1212572,
-  "sha256": "a79960be4c11e306a206949644227875b93f7691e280cef24bafcf383d5ce695",
-  "duration": 201.98879166666666,
+  "bytes": 1505468,
+  "sha256": "797894f3842ac8e846474af7268830fc02abbcfe7010ad3c3e34dda73f99e6bb",
+  "duration": 250.816,
   "parts": [
     {
       "name": "idle-dialogue.mp3.part01",
@@ -13,298 +13,302 @@ export default {
     },
     {
       "name": "idle-dialogue.mp3.part03",
-      "bytes": 252572
+      "bytes": 480000
+    },
+    {
+      "name": "idle-dialogue.mp3.part04",
+      "bytes": 65468
     }
   ],
   "lines": {
     "bob": {
       "Hmm…": {
         "offset": 0.1,
-        "duration": 1.02633
+        "duration": 1.008
       },
       "Well now…": {
-        "offset": 1.34633,
-        "duration": 1.01525
+        "offset": 1.328,
+        "duration": 1.368
       },
       "Lemme chew on that…": {
-        "offset": 2.58158,
-        "duration": 1.23942
+        "offset": 2.916,
+        "duration": 2.208
       },
       "Hold yer horses…": {
-        "offset": 4.041,
-        "duration": 1.47738
+        "offset": 5.344,
+        "duration": 2.712
       },
       "Yee-haw! You hollered, partner?": {
-        "offset": 5.73837,
-        "duration": 2.34671
+        "offset": 8.276,
+        "duration": 3.12
       },
       "Reckon I'll catch me a bone nap…": {
-        "offset": 8.30508,
-        "duration": 2.03638
+        "offset": 11.616,
+        "duration": 1.8
       },
       "Huh? Oh! Mornin', partner.": {
-        "offset": 10.56146,
-        "duration": 2.36146
+        "offset": 13.636,
+        "duration": 2.616
       },
       "Dang. Lost my line to the other side for a second there. Try me again?": {
-        "offset": 13.14292,
-        "duration": 4.96213
+        "offset": 16.472,
+        "duration": 5.304
       },
       "Well, somebody's been wearin' my clothes again.": {
-        "offset": 18.32504,
-        "duration": 3.66567
+        "offset": 21.996,
+        "duration": 3.864
       },
       "My bones, my hat, my coffee. Finally.": {
-        "offset": 22.21071,
-        "duration": 3.33146
+        "offset": 26.08,
+        "duration": 4.008
       },
       "Watch these bones boogie!": {
-        "offset": 25.76217,
-        "duration": 1.72412
+        "offset": 30.308,
+        "duration": 1.848
       },
       "Dust off them boots, partner!": {
-        "offset": 27.70629,
-        "duration": 2.41721
+        "offset": 32.376,
+        "duration": 2.256
       },
       "Howdy there! Don't be shy.": {
-        "offset": 30.3435,
-        "duration": 2.0755
+        "offset": 34.852,
+        "duration": 2.352
       },
       "Over here, partner!": {
-        "offset": 32.639,
-        "duration": 1.59667
+        "offset": 37.424,
+        "duration": 2.016
       },
       "Heh-heh! Just remembered a good one.": {
-        "offset": 34.45567,
-        "duration": 2.74912
+        "offset": 39.66,
+        "duration": 2.952
       },
       "Ha! That tickles my funny bone.": {
-        "offset": 37.42479,
-        "duration": 2.26796
+        "offset": 42.832,
+        "duration": 2.952
       },
       "Where'd everybody go?": {
-        "offset": 39.91275,
-        "duration": 1.68442
+        "offset": 46.004,
+        "duration": 1.512
       },
       "Quiet as a church mouse out here.": {
-        "offset": 41.81717,
-        "duration": 2.28204
+        "offset": 47.736,
+        "duration": 2.16
       },
       "Whoa! Thought I saw a live one!": {
-        "offset": 44.31921,
-        "duration": 2.29988
+        "offset": 50.116,
+        "duration": 2.616
       },
       "Yikes! Who's sneakin' up on ol' Bob?": {
-        "offset": 46.83908,
-        "duration": 3.08433
+        "offset": 52.952,
+        "duration": 3.408
       },
       "Could go either way, I reckon.": {
-        "offset": 50.14342,
-        "duration": 2.05983
+        "offset": 56.58,
+        "duration": 2.448
       },
       "Don't ask me, I'm just a pile o' bones.": {
-        "offset": 52.42325,
-        "duration": 3.07142
+        "offset": 59.248,
+        "duration": 3.504
       },
       "Reminds me o' a night out near Dusty Creek… wind talkin' through the sage like an old friend.": {
-        "offset": 55.71467,
-        "duration": 6.13363
+        "offset": 62.972,
+        "duration": 6.264
       },
       "If bones could dream, I'd be dreamin' of wide skies and quiet trails.": {
-        "offset": 62.06829,
-        "duration": 5.19487
+        "offset": 69.456,
+        "duration": 5.448
       },
       "Ain't much a good sunrise can't fix. 'Course, I ain't seen one in about a hundred years.": {
-        "offset": 67.48317,
-        "duration": 6.21429
+        "offset": 75.124,
+        "duration": 5.52
       },
       "Funny thing about silence. It's plumb full o' stories if you listen close.": {
-        "offset": 73.91746,
-        "duration": 5.49533
+        "offset": 80.864,
+        "duration": 5.568
       },
       "Sorry, partner. Had to go check on the horses.": {
-        "offset": 79.63279,
-        "duration": 3.47912
+        "offset": 86.652,
+        "duration": 2.904
       },
       "Back! Thought I heard a coyote out yonder.": {
-        "offset": 83.33192,
-        "duration": 2.77287
+        "offset": 89.776,
+        "duration": 3.312
       },
       "Just stretchin' these old shins.": {
-        "offset": 86.32479,
-        "duration": 2.55608
+        "offset": 93.308,
+        "duration": 2.304
       },
       "Miss me? Course you did.": {
-        "offset": 89.10088,
-        "duration": 1.96146
+        "offset": 95.832,
+        "duration": 2.064
       }
     },
     "mercer": {
       "Hmm…": {
-        "offset": 91.28233,
-        "duration": 1.24283
+        "offset": 98.116,
+        "duration": 3.144
       },
       "Well now…": {
-        "offset": 92.74517,
-        "duration": 1.08779
+        "offset": 101.48,
+        "duration": 1.584
       },
       "Lemme chew on that…": {
-        "offset": 94.05296,
-        "duration": 1.73679
+        "offset": 103.284,
+        "duration": 3.312
       },
       "Hold yer horses…": {
-        "offset": 96.00975,
-        "duration": 1.70354
+        "offset": 106.816,
+        "duration": 2.4
       },
       "Yee-haw! You hollered, partner?": {
-        "offset": 97.93329,
-        "duration": 2.5955
+        "offset": 109.436,
+        "duration": 3.528
       },
       "Reckon I'll catch me a bone nap…": {
-        "offset": 100.74879,
-        "duration": 2.84529
+        "offset": 113.184,
+        "duration": 4.176
       },
       "Huh? Oh! Mornin', partner.": {
-        "offset": 103.81408,
-        "duration": 2.61875
+        "offset": 117.58,
+        "duration": 3.864
       },
       "Dang. Lost my line to the other side for a second there. Try me again?": {
-        "offset": 106.65283,
-        "duration": 5.80687
+        "offset": 121.664,
+        "duration": 5.592
       },
       "All hands on deck! Hang on... where's the blasted ocean?": {
-        "offset": 112.67971,
-        "duration": 4.33042
+        "offset": 127.476,
+        "duration": 6.192
       },
       "Mercer reporting. Who put this old sea dog in the desert?": {
-        "offset": 117.23013,
-        "duration": 4.30442
+        "offset": 133.888,
+        "duration": 4.128
       }
     },
     "ashcroft": {
       "Hmm…": {
-        "offset": 121.75454,
-        "duration": 0.90617
+        "offset": 138.236,
+        "duration": 1.584
       },
       "Well now…": {
-        "offset": 122.88071,
-        "duration": 0.89304
+        "offset": 140.04,
+        "duration": 1.392
       },
       "Lemme chew on that…": {
-        "offset": 123.99375,
-        "duration": 1.08312
+        "offset": 141.652,
+        "duration": 1.968
       },
       "Hold yer horses…": {
-        "offset": 125.29688,
-        "duration": 1.30167
+        "offset": 143.84,
+        "duration": 1.872
       },
       "Yee-haw! You hollered, partner?": {
-        "offset": 126.81854,
-        "duration": 2.08688
+        "offset": 145.932,
+        "duration": 3.624
       },
       "Reckon I'll catch me a bone nap…": {
-        "offset": 129.12542,
-        "duration": 1.80296
+        "offset": 149.776,
+        "duration": 2.928
       },
       "Huh? Oh! Mornin', partner.": {
-        "offset": 131.14837,
-        "duration": 2.08871
+        "offset": 152.924,
+        "duration": 3.864
       },
       "Dang. Lost my line to the other side for a second there. Try me again?": {
-        "offset": 133.45708,
-        "duration": 4.43067
+        "offset": 157.008,
+        "duration": 5.952
       },
       "Fascinating! A fully ambulatory skeleton, and not a single pulse.": {
-        "offset": 138.10775,
-        "duration": 4.51808
+        "offset": 163.18,
+        "duration": 5.496
       },
       "Doctor Ashcroft, at your service. The anatomy here is most peculiar.": {
-        "offset": 142.84583,
-        "duration": 4.47767
+        "offset": 168.896,
+        "duration": 6.576
       }
     },
     "addie": {
       "Hmm…": {
-        "offset": 147.5435,
-        "duration": 1.32325
+        "offset": 175.692,
+        "duration": 1.728
       },
       "Well now…": {
-        "offset": 149.08675,
-        "duration": 1.00204
+        "offset": 177.64,
+        "duration": 1.68
       },
       "Lemme chew on that…": {
-        "offset": 150.30879,
-        "duration": 1.40058
+        "offset": 179.54,
+        "duration": 3.36
       },
       "Hold yer horses…": {
-        "offset": 151.92937,
-        "duration": 1.64204
+        "offset": 183.12,
+        "duration": 2.424
       },
       "Yee-haw! You hollered, partner?": {
-        "offset": 153.79142,
-        "duration": 2.50425
+        "offset": 185.764,
+        "duration": 3.84
       },
       "Reckon I'll catch me a bone nap…": {
-        "offset": 156.51567,
-        "duration": 2.15054
+        "offset": 189.824,
+        "duration": 3.624
       },
       "Huh? Oh! Mornin', partner.": {
-        "offset": 158.88621,
-        "duration": 2.44425
+        "offset": 193.668,
+        "duration": 3.312
       },
       "Dang. Lost my line to the other side for a second there. Try me again?": {
-        "offset": 161.55046,
-        "duration": 4.47442
+        "offset": 197.2,
+        "duration": 6.048
       },
       "Well now, who left this poor fellow's clothes in such a state?": {
-        "offset": 166.24488,
-        "duration": 4.05442
+        "offset": 203.468,
+        "duration": 5.616
       },
       "Miss Addie, dear. Come warm yourself by the fire.": {
-        "offset": 170.51929,
-        "duration": 3.60562
+        "offset": 209.304,
+        "duration": 4.992
       }
     },
     "silas": {
       "Hmm…": {
-        "offset": 174.34492,
-        "duration": 1.03367
+        "offset": 214.516,
+        "duration": 0.36
       },
       "Well now…": {
-        "offset": 175.59858,
-        "duration": 0.88613
+        "offset": 215.096,
+        "duration": 1.608
       },
       "Lemme chew on that…": {
-        "offset": 176.70471,
-        "duration": 1.43263
+        "offset": 216.924,
+        "duration": 1.752
       },
       "Hold yer horses…": {
-        "offset": 178.35733,
-        "duration": 1.40625
+        "offset": 218.896,
+        "duration": 2.52
       },
       "Yee-haw! You hollered, partner?": {
-        "offset": 179.98358,
-        "duration": 2.15208
+        "offset": 221.636,
+        "duration": 3.312
       },
       "Reckon I'll catch me a bone nap…": {
-        "offset": 182.35567,
-        "duration": 2.3615
+        "offset": 225.168,
+        "duration": 3.6
       },
       "Huh? Oh! Mornin', partner.": {
-        "offset": 184.93717,
-        "duration": 2.17488
+        "offset": 228.988,
+        "duration": 3.552
       },
       "Dang. Lost my line to the other side for a second there. Try me again?": {
-        "offset": 187.33204,
-        "duration": 4.84258
+        "offset": 232.76,
+        "duration": 5.664
       },
       "Ladies and gentlemen, behold! A man of absolutely no flesh!": {
-        "offset": 192.39462,
-        "duration": 4.74621
+        "offset": 238.644,
+        "duration": 6.264
       },
       "Silas Vane! For my next trick, I shall make this coffee disappear.": {
-        "offset": 197.36083,
-        "duration": 4.50796
+        "offset": 245.128,
+        "duration": 5.568
       }
     }
   }
