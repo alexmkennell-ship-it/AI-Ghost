@@ -8,7 +8,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createStage } from "./scene.js?v=camp-props-2";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn } from "./voice.js?v=original-voice-1";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback } from "./voice.js?v=iphone-speaker-1";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
 import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=pose-polish-1";
 import {firePoseTime} from "./studio-presets.js";
@@ -44,6 +44,7 @@ const STORIES = [
 const FILLERS = ["Hmm…", "Well now…", "Lemme chew on that…", "Hold yer horses…"];
 
 window.bobStarted = true;
+if(isAppleMobile()){const hint=document.getElementById("wake-hint");if(hint)hint.textContent="Turns on speaker audio. Tap the microphone to talk, or type a message.";}
 const $ = (id) => document.getElementById(id);
 const ui = {
   gate: $("gate"), bar: $("bar"), loadMsg: $("loadMsg"), loading: $("loading"), ready: $("ready"),
@@ -534,14 +535,15 @@ function hideCaption(delay = 2600) {
 }
 
 let gestureLoop = 0;
-function say(text, { cloud = false } = {}) {
+async function say(text, { cloud = false } = {}) {
   // The only paid-speech path is a deliberately requested cloud conversation.
   cloud = !!cloud && !projection;
   linesQueued++;
+  await ears?.pause(true);
+  await preparePlayback();
   return speak(text, () => {
     if (sitting) { sitting = false; walk.zTarget = 0; }
     setState("talking");
-    ears?.pause(true);
     caption(text);
     const mood = moodFor(text);
     setBase("Talking", 0.4);
@@ -567,9 +569,10 @@ function say(text, { cloud = false } = {}) {
 // Blender jaw. The microphone pauses for playback, just as on the old Pi.
 async function sayOriginal(take){
   if(!take)return;
-  if(!recordingReady())return say(take.text,{cloud:false});
   linesQueued++;
-  ears?.pause(true);setState("thinking");setBase(IDLE,.35);
+  setState("thinking");setBase(IDLE,.35);
+  await ears?.pause(true);
+  await preparePlayback();
   let started=false;
   try{
     const ok=await playRecording(take.file,{onStart:()=>{
@@ -586,12 +589,12 @@ async function sayOriginal(take){
 }
 
 // ---------- conversation ----------
-async function hear(text, typed = false) {
+async function hear(text, typed = false, explicit = false) {
   text = text.trim();
   // Projection cannot issue paid requests; normal voice requires Bob's wake word.
-  if (!text || !mayUseCloud({projection, typed, text})) return;
+  if (!text || !mayUseCloud({projection, typed, text, explicit})) return;
   if (activity) stopWorldActivity();
-  if (!typed && !addressedSpeech(text)) return;
+  if (!typed && !explicit && !addressedSpeech(text)) return;
   lastInteraction = performance.now();
   ui.you.textContent = `“${text}”`;
   ui.you.classList.add("show");
@@ -604,7 +607,7 @@ async function hear(text, typed = false) {
   }
   const t = text.toLowerCase();
   if (state === "asleep") {
-    if (!typed && !/\bbob\b/.test(t)) return; // he only stirs for his name
+    if (!typed && !explicit && !/\bbob\b/.test(t)) return; // he only stirs for his name
     await wake();
     if (/^(hey|hi|wake up),? bob[.!?]*$/.test(t)) return;
   }
@@ -761,7 +764,7 @@ function standUp() {
 
 // ---------- idle life ----------
 function idleTick() {
-  if (!model || studioActive || state !== "idle" || linesQueued > 0) return;
+  if (!model || studioActive || state !== "idle" || linesQueued > 0 || (ears?.oneShot&&ears.on)) return;
   if (projection) {
     if (sitting) { if (performance.now() > sitUntil) standUp(); return; }
     const rule=director.next(performance.now()/1000,!!stage.props&&!wandering,kind=>{
@@ -1227,23 +1230,31 @@ ui.wake.addEventListener("click", async () => {
   lastInteraction = performance.now();
 
   ears = createEars({
-    onHeard: (txt) => { if (state !== "talking" && state !== "thinking") hear(txt); },
+    onHeard: (txt,{explicit=false}={}) => { if (state !== "talking" && state !== "thinking" && !linesQueued) hear(txt,false,explicit); },
     onState: (on, why) => {
       ui.mic.classList.toggle("on", on);
       if (why === "blocked") ui.mic.title = "Mic is blocked. Allow it in your browser settings.";
+      else if(ears?.oneShot)ui.mic.title=on?"Listening — tap to cancel":"Tap to talk to Bob";
       if (state === "idle") setState("idle");
     },
   });
-  if (ears) ears.set(true);
-  else { ui.mic.disabled = true; ui.mic.title = "This browser can't listen. Type to Bob instead."; }
+  // On Apple mobile devices, wake-up and every reply stay in playback mode.
+  // Other browsers retain the hands-free wake-word mic after the intro.
+  if (ears?.oneShot) ui.mic.title="Tap to talk to Bob";
+  if (!ears) { ui.mic.disabled = true; ui.mic.title = "This browser can't listen. Type to Bob instead."; }
 
   if (state === "idle") {
     gesture("Waving");
-    sayOriginal(pickVoice("name"));
+    await sayOriginal(pickVoice("name"));
   }
+  if(ears&&!ears.oneShot&&!projection)ears.set(true);
 });
 
-ui.mic.addEventListener("click", () => ears?.set(!ears.on));
+ui.mic.addEventListener("click", () => {
+  if(!ears||projection)return;
+  if(ears.on)ears.set(false);
+  else if(state!=="talking"&&state!=="thinking"&&!linesQueued)ears.set(true);
+});
 
 ui.form.addEventListener("submit", (e) => {
   e.preventDefault();

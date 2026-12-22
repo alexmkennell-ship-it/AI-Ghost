@@ -154,7 +154,7 @@
       </div>
       <div id="ready" hidden>
         <button class="wake" id="wake">Wake Bob</button>
-        <div class="hint">Turns on sound and the mic. Say “Hey Bob,” or just type.</div>
+        <div class="hint" id="wake-hint">Turns on sound and the mic. Say “Hey Bob,” or just type.</div>
       </div>
       <div id="error" class="err" hidden>
         <div class="msg" style="opacity:.85">Bob's stuck in the dirt.</div>
@@ -184,6 +184,6 @@
       if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
-  <script type="module" src="./src/main.js?v=original-voice-1" onerror="bobFail('Could not load ./src/main.js')"></script>
+  <script type="module" src="./src/main.js?v=iphone-speaker-1" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>

@@ -13,8 +13,29 @@ let cloudAllowed=true;
 export function setCloudAllowed(allowed){cloudAllowed=!!allowed;}
 let fakeTalk = 0; // >0 while the browser's built-in voice is talking (no analyser available)
 
+// iOS/iPadOS can route simultaneous mic + WebAudio through the phone receiver.
+// Use media playback outside a deliberately active recognition turn.
+export function isAppleMobile(nav=globalThis.navigator) {
+  return !!nav&&(/iPhone|iPad|iPod/i.test(nav.userAgent??"")||
+    (nav.platform==="MacIntel"&&(nav.maxTouchPoints??0)>1));
+}
+export function setAudioSession(type,nav=globalThis.navigator){
+  try{if(nav?.audioSession)nav.audioSession.type=type;}catch{/* older browsers own routing */}
+}
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+export async function preparePlayback(){
+  setAudioSession("playback");
+  if(ctx&&ctx.state!=="running"){
+    // Safari may briefly interrupt the context while changing audio categories.
+    try{await Promise.race([ctx.resume(),wait(1200)]);}catch{/* fallback if locked */}
+  }
+  return ctx?.state==="running";
+}
+
+
 /** Must run inside a real tap/click so the browser allows sound. */
 export async function unlockAudio() {
+  setAudioSession("playback");
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = ctx.createAnalyser();
@@ -134,6 +155,7 @@ async function speakNow(text, onStart, pending) {
     console.warn("TTS unavailable, using browser voice:", e.message);
     return browserVoice(text, onStart, true);
   }
+  if(!await preparePlayback())return browserVoice(text,onStart,true);
   onStart?.(text);
   await new Promise((resolve) => {
     const src = ctx.createBufferSource();
@@ -145,6 +167,7 @@ async function speakNow(text, onStart, pending) {
 }
 
 function browserVoice(text, onStart, localOnly = true) {
+  setAudioSession("playback");
   return new Promise((resolve) => {
     let started = false, finished = false;
     const est = 900 + text.length * 60; // rough speaking time
@@ -170,39 +193,72 @@ function browserVoice(text, onStart, localOnly = true) {
 }
 
 // ---------- listening ----------
-export function createEars({ onHeard, onState }) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return null;
-
-  const rec = new SR();
-  rec.continuous = true;
-  rec.interimResults = false;
-  rec.lang = "en-US";
-
-  let want = false; // user wants the mic on
-  let paused = false; // muted while Bob talks so he doesn't hear himself
-  let running = false;
-
-  const sync = () => {
-    const should = want && !paused;
-    if (should && !running) { try { rec.start(); running = true; } catch {} }
-    if (!should && running) { try { rec.stop(); } catch {} }
-    onState?.(want);
+export function createEars({onHeard,onState,oneShot=isAppleMobile(),nav=globalThis.navigator,
+  Recognition=globalThis.window?.SpeechRecognition||globalThis.window?.webkitSpeechRecognition,
+  releaseDelay=oneShot?180:0,releaseTimeout=1500}={}){
+  if(!Recognition)return null;
+  const rec=new Recognition();
+  rec.continuous=!oneShot;rec.interimResults=false;rec.lang="en-US";
+  let want=false,paused=false,running=false,stopping=false,restartTimer=0,stopTimer=0;
+  let pending=null,finishPending=null;
+  const show=(why)=>onState?.(want,why);
+  const playback=()=>setAudioSession("playback",nav);
+  const settle=()=>{
+    running=false;stopping=false;clearTimeout(stopTimer);
+    if(paused||!want)playback();
+    const done=finishPending;pending=null;finishPending=null;
+    if(done){if(releaseDelay)setTimeout(done,releaseDelay);else done();}
+    if(want&&!paused){clearTimeout(restartTimer);restartTimer=setTimeout(sync,250);}
+    show();
   };
-
-  rec.onresult = (e) => {
-    const r = e.results[e.results.length - 1];
-    if (r.isFinal) onHeard(r[0].transcript.trim());
+  function stopCapture(){
+    clearTimeout(restartTimer);
+    if(!running){playback();return pending??Promise.resolve();}
+    if(pending)return pending;
+    stopping=true;
+    const promise=new Promise(resolve=>{finishPending=resolve;});
+    pending=promise;
+    // Some WebKit versions do not deliver an end callback after abort. Don't
+    // keep Bob silent forever; fail closed on the mic and restore playback.
+    stopTimer=setTimeout(()=>{want=false;settle();},releaseTimeout);
+    try{if(typeof rec.abort==="function")rec.abort();else rec.stop();}catch{settle();}
+    return promise;
+  }
+  function sync(){
+    const should=want&&!paused;
+    if(!should)return stopCapture();
+    if(running||stopping)return Promise.resolve();
+    setAudioSession("play-and-record",nav);
+    try{running=true;rec.start();}catch{running=false;want=false;playback();show("blocked");}
+    return Promise.resolve();
+  }
+  rec.onresult=e=>{
+    if(!want||paused||stopping)return;
+    const result=e.results[e.results.length-1];
+    if(!result?.isFinal)return;
+    const txt=result[0]?.transcript?.trim();
+    if(oneShot){
+      want=false;show();
+      // Pause recognition as soon as the final transcript arrives, before
+      // any AI request or recorded reply attempts to play.
+      const released=stopCapture();
+      if(txt)released.then(()=>onHeard?.(txt,{explicit:true}));
+    }else if(txt)onHeard?.(txt,{explicit:false});
   };
-  rec.onend = () => { running = false; setTimeout(sync, 250); };
-  rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") { want = false; onState?.(false, "blocked"); }
+  rec.onend=()=>{
+    if(oneShot){want=false;show();}
+    settle();
   };
-
+  rec.onerror=e=>{
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+      want=false;show("blocked");stopCapture();
+    }else if(oneShot){want=false;show();stopCapture();}
+  };
   return {
-    get on() { return want; },
-    set(v) { want = v; sync(); },
-    pause(v) { paused = v; sync(); },
+    oneShot,
+    get on(){return want;},
+    set(v){want=!!v;show();return sync();},
+    pause(v){paused=!!v;return sync();}
   };
 }
 
@@ -218,7 +274,8 @@ export function stopRecording(){
   recordedSource=null;recordedEffect=null;level=0;
 }
 export async function playRecording(file,{speech=true,onStart}={}){
-  if(!recordingReady()||!(/^[a-z-]+\.mp3$/.test(file)))return false;
+  if(!ctx||!(/^[a-z-]+\.mp3$/.test(file)))return false;
+  if(!await preparePlayback())return false;
   const token=recordingToken;
   let buf=recordedBuffers.get(file);
   try{
