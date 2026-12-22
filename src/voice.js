@@ -1,12 +1,12 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.3";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.4";
 
-import dialogueBank from "./world-dialogue-data.js?v=1.4.3";
-import idleBank from "./idle-dialogue-data.js?v=1.4.3";
-import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.3";
-import {SPIRITS} from "./spirits.js?v=1.4.3";
+import dialogueBank from "./world-dialogue-data.js?v=1.4.4";
+import idleBank from "./idle-dialogue-data.js?v=1.4.4";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.4";
+import {SPIRITS} from "./spirits.js?v=1.4.4";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -92,7 +92,8 @@ export function voiceLevel() {
 
 // ---------- chat ----------
 const history = [];
-export function clearVoiceHistory(){history.length=0;}
+let historyEpoch=0;
+export function clearVoiceHistory(){history.length=0;historyEpoch++;}
 export function rememberLocalTurn(prompt,reply){
   history.push({role:"user",content:prompt},{role:"assistant",content:reply});
   if(history.length>24)history.splice(0,history.length-24);
@@ -100,15 +101,15 @@ export function rememberLocalTurn(prompt,reply){
 
 export async function ask(prompt,spirit="bob") {
   if(!cloudAllowed)throw new Error("Cloud conversation disabled in projection mode");
-  history.push({ role: "user", content: prompt });
+  const payload = cloudChatPayload(prompt,history,spirit);
+  const epoch=historyEpoch;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 25000);
   try {
     const r = await fetch(WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // `history` is extra context; the worker can ignore it if it doesn't use it
-      body: JSON.stringify(cloudChatPayload(prompt,history,spirit)),
+      body: JSON.stringify(payload),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error(`Chat ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -121,8 +122,7 @@ export async function ask(prompt,spirit="bob") {
       reply = (await r.text()).trim();
     }
     reply = reply || "Well shoot, reckon I'm tongue-tied.";
-    history.push({ role: "assistant", content: reply });
-    if(history.length>24)history.splice(0,history.length-24);
+    if(epoch===historyEpoch)rememberLocalTurn(prompt,reply);
     return reply;
   } finally {
     clearTimeout(timer);
@@ -316,7 +316,7 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
   try{
     if(!buf){
       const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
-      url.searchParams.set("v","1.4.3");
+      url.searchParams.set("v","1.4.4");
       if(url.origin!==location.origin)throw new Error("Local recordings only");
       let data;
       const bank=banks[file];

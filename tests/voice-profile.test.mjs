@@ -37,7 +37,7 @@ test("original variants rotate without an immediate repeat across cycles",()=>{
 test("original voice profile retains character canon and preferred Cedar settings",()=>{
   assert.equal(ORIGINAL_VOICE.voice,"cedar");assert.equal(ORIGINAL_VOICE.speed,1);assert.equal(ORIGINAL_VOICE.pitch,0);
   assert.match(BOB_CHARACTER,/October 31, 1889/);assert.match(BOB_CHARACTER,/Margaret Bell/);assert.match(BOB_CHARACTER,/movable arms/);
-  const req=cloudChatPayload("Howdy",[]);assert.match(req.prompt,/Visitor's message: Howdy/);assert.deepEqual(req.history,[]);
+  const req=cloudChatPayload("Howdy",[]);assert.equal(req.prompt,"Howdy");assert.equal(req.persona,BOB_CHARACTER);assert.deepEqual(req.history,[]);
   assert.equal(voiceRequest("Hello").voice,"cedar");assert.equal(voiceRequest("Hello",true).voice,"onyx");
   assert.ok(!JSON.stringify(voiceRequest("Hello")).includes("OPENAI_API_KEY"));
 });

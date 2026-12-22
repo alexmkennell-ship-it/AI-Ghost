@@ -2,21 +2,21 @@
 import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import storyManifest from "./stories.js?v=1.4.3";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.3";
+import storyManifest from "./stories.js?v=1.4.4";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.4";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.4.3";
-import { loadCampsite } from "./campsite.js?v=1.4.3";
+import { createStage } from "./scene.js?v=1.4.4";
+import { loadCampsite } from "./campsite.js?v=1.4.4";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.3";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.4";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.3";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.4";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.4.3";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.3";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.3";
-import {createWardrobe,clearHangingSleeves} from "./wardrobe.js?v=1.4.3";
-import {loadExtra} from "./extra-assets.js?v=1.4.3";
+import {createStudio} from "./studio.js?v=1.4.4";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.4";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.4";
+import {createWardrobe,clearHangingSleeves} from "./wardrobe.js?v=1.4.4";
+import {loadExtra} from "./extra-assets.js?v=1.4.4";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -642,17 +642,18 @@ async function hear(text, typed = false, explicit = false) {
   setBase("Breathing Idle");
   if (Math.random() < 0.4) gesture("Looking Around");
   const filler = setTimeout(() => say(FILLERS[(Math.random() * FILLERS.length) | 0]), 1400);
-  let reply;
+  let reply,chatSucceeded=false;
   try {
     reply = await ask(text,currentSpirit);
+    chatSucceeded=true;
   } catch (e) {
     console.warn("Chat failed:", e);
     reply = /quota|credit|billing/i.test(e.message)
       ? "Well, shoot. My line to the other side's plumb out o' credit. Somebody's gotta top up the OpenAI account 'fore I can jaw proper."
-      : "Dang. Lost my line to the other side for a second there. Try me again?";
+      : /Chat 429/.test(e.message)?"Give these old bones a minute, partner. Then we can jaw some more.":"Dang. Lost my line to the other side for a second there. Try me again?";
   }
   clearTimeout(filler);
-  await say(reply, {cloud: true});
+  await say(reply, {cloud: chatSucceeded});
 }
 
 async function sleep() {

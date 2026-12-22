@@ -4,6 +4,10 @@
   "compatibility_date": "2024-10-16",
   "workers_dev": true,
   "keep_vars": true,
+  // Per-IP cap on the paid chat and TTS routes (shared across both).
+  "ratelimits": [
+    { "name": "PAID_LIMITER", "namespace_id": "1001", "simple": { "limit": 15, "period": 60 } }
+  ],
   "r2_buckets": [
     {
       "binding": "BOB_MODELS",

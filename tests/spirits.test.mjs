@@ -11,8 +11,8 @@ test("documented Pi spirit identities and voice settings stay distinct",()=>{
  assert.deepEqual(Object.values(SPIRITS).map(p=>p.voice),["cedar","echo","ballad","coral","verse"]);
  assert.equal(voiceRequest("Ahoy",false,"mercer").voice,"echo");
  assert.equal(voiceRequest("Ahoy",false,"mercer").pitch,-2);
- assert.match(cloudChatPayload("Name?",[],"addie").prompt,/Miss Addie/);
- assert.doesNotMatch(cloudChatPayload("Name?",[],"addie").prompt,/October 31, 1889/);
+ assert.match(cloudChatPayload("Name?",[],"addie").persona,/Miss Addie/);
+ assert.doesNotMatch(cloudChatPayload("Name?",[],"addie").persona,/October 31, 1889/);
  assert.match(spiritPrompt("silas"),/magician/);
 });
 test("summon commands are exact and select an actual different occupant",()=>{
