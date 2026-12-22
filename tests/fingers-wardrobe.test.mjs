@@ -77,3 +77,17 @@ test("five live voice directions explicitly specify regional accents",()=>{
   assert.match(voiceRequest("Good morning",false,id).instructions,re);
  }
 });
+test("seated sleeve correction on real rig improves clearance and preserves a gripping arm",async()=>{
+ const {clearSeatedSleeves,seatedArmClearance}=await import("../src/wardrobe.js");
+ const {model,animations}=await realRig(),mixer=new THREE.AnimationMixer(model);
+ mixer.clipAction(animations.find(a=>a.name==="Sitting")).play();mixer.setTime(.8);
+ const left=seatedArmClearance(model,"Left"),right=seatedArmClearance(model,"Right");
+ const saved=new Map(),rightArm=model.getObjectByName("mixamorigRightArm"),rightFore=model.getObjectByName("mixamorigRightForeArm");
+ const a=rightArm.quaternion.clone(),b=rightFore.quaternion.clone();
+ clearSeatedSleeves(model,"addie",["Right"],bone=>{if(!saved.has(bone))saved.set(bone,bone.quaternion.clone());});
+ assert.ok(seatedArmClearance(model,"Left")>left+.02,"left clearance improved");
+ assert.ok(Math.abs(seatedArmClearance(model,"Right")-right)<1e-6);
+ assert.ok(a.equals(rightArm.quaternion)&&b.equals(rightFore.quaternion));
+ for(const [bone,q] of saved)bone.quaternion.copy(q);
+ assert.ok(Math.abs(seatedArmClearance(model,"Left")-left)<1e-6);
+});

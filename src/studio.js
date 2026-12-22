@@ -1,4 +1,4 @@
-import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=1.4.5";
+import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=1.4.6";
 
 const titles={idle:"Standing idle",fire:"Warm hands / bench",coffee:"Drink coffee / chair",lantern:"Relight lantern",nap:"Nap",story:"Tell a story",thunder:"Thunder reaction",wildlife:"Wildlife reaction",tumbleweed:"Tumbleweed reaction",quiet:"Stretch",custom:"Custom idle (your animation)",home:"Home position",bench:"Fire bench",chair:"Rocking chair",crate:"Coffee crate",bale:"Hay bale",bedroll:"Bedroll",saddle:"Saddle rack",trunk:"Wardrobe trunk"};
 const label=id=>titles[id]??id.replace(/([a-z])([A-Z])/g,"$1 $2");
@@ -99,7 +99,7 @@ export function createStudio(api){
     for(const b of api.obstacles()){
       const [x,y]=project(b.minX,b.minZ);ctx.fillStyle="#ad7b4239";ctx.strokeStyle="#cc9a5b99";ctx.fillRect(x,y,(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);ctx.strokeRect(x,y,(b.maxX-b.minX)*scale,(b.maxZ-b.minZ)*scale);
     }
-    const routeKind=group==="mark"&&key!=="home"?key:group==="layout"&&["bench","fire"].includes(key)?"fire":group==="layout"&&key==="lantern"?"lantern":kind==="coffee"||kind==="fire"||kind==="lantern"?kind:"coffee";
+    const routeKind=group==="mark"&&key!=="home"?key:group==="layout"&&["bench","fire"].includes(key)?"fire":group==="layout"&&key==="lantern"?"lantern":kind==="coffee"||kind==="fire"||kind==="lantern"||kind==="nap"?kind:"coffee";
     const nav=api.path(routeKind),home=api.mark("home");
     if(nav){ctx.strokeStyle="#6ebfff";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...project(home.x,home.z));for(const a of nav.path)ctx.lineTo(...project(...a));ctx.stroke();if(nav.near){ctx.setLineDash([7,4]);ctx.beginPath();ctx.moveTo(...project(...nav.entry));ctx.lineTo(...project(...nav.near));ctx.stroke();}
     ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...project(...(nav.near??nav.entry)));ctx.lineTo(...project(...nav.end));ctx.stroke();ctx.setLineDash([]);}

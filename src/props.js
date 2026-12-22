@@ -1,12 +1,12 @@
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
 // Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
-import {padBox} from "./navigation.js?v=chair-entry-1";
+import {padBox,physicalConflicts,chooseClearLane} from "./navigation.js?v=1.4.6";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.5";
-import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.5";
-import {costumeTrunk} from "./wardrobe.js?v=1.4.5";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.6";
+import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.6";
+import {costumeTrunk} from "./wardrobe.js?v=1.4.6";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;
@@ -21,17 +21,17 @@ export function addProps(scene) {
     return obj;
   };
 
-  const fire = campfire(add, new THREE.Vector3(-1.65, 0, -.8));
+  const fire = campfire(add, new THREE.Vector3(-1.82, 0, -.8));
   const lantern = lanternPost(add, new THREE.Vector3(0.85, 0, -1.6));
   targets.fire = track("fire",fire.group); targets.lantern = track("lantern",lantern.group);
-  const plants=[[2.6,false,-6.2,-5.5],[3.3,true,2.7,-7],[1.9,false,6.1,-5.2]].map(([h,b,x,z])=>{
+  const plants=[[2.6,false,-7.1,-5.5],[3.3,true,4.5,-5.3],[1.9,false,6.1,-5.2]].map(([h,b,x,z])=>{
     const o=add(saguaro(h,b),false);o.position.set(x,0,z);return {o,h,b};
   });
   const skull = add(cowSkull());
   skull.scale.setScalar(0.95);
-  skull.position.set(-1.85, 0, -.12);
+  skull.position.set(-1.85, 0, .18);
   skull.rotation.y = -1.15;
-  const weed = tumbleweed(add, () => events.push("tumbleweed"));
+  const weed = tumbleweed(add, () => events.push("tumbleweed"),()=>lane(-3.4,3.4,[-3.55,-3.85,2.5,3.2],.09));
   targets.weed = weed.group;
   const bale=add(hayBale());bale.position.set(0,0,-.62);track("bale",bale);
   // An actual seat beside the fire: the seated animation rests over this log.
@@ -44,11 +44,13 @@ export function addProps(scene) {
   }
   seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);track("bench",seat);
   const animal=desertAnimal(add);targets.wildlife=animal.group;
-  const trunk=costumeTrunk();trunk.group.position.set(2.36,0,.63);trunk.group.rotation.y=THREE.MathUtils.degToRad(160);track("trunk",add(trunk.group));
+  const trunk=costumeTrunk();trunk.group.position.set(2.56,0,.63);trunk.group.rotation.y=THREE.MathUtils.degToRad(160);track("trunk",add(trunk.group));
   ticks.push((t,dt)=>trunk.tick(dt));
   let frontier=null,frontierPack=null,frontierCamp=false;
+  let cachedFootprints=null,actor=null;
+  const invalidate=()=>{cachedFootprints=null;};
   let campsite=false,western=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
-  const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
+  const coffeeHome=new THREE.Vector3(1.58,.701,-.32);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
   const coffeeGrip=()=>gripLocal.clone().applyAxisAngle(new THREE.Vector3(0,1,0),coffeeYaw).add(coffeeHome);
   const resetCup=()=>{if(cup){cup.position.copy(coffeeHome);cup.rotation.set(0,coffeeYaw,0);}cupHeld=false;coffeeSpill=0;};
@@ -88,18 +90,39 @@ export function addProps(scene) {
     for(const key of ["SaddleAssembly","RolledBedroll"]){
       frontierPack[key].traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
     }
-    frontierCamp=true;
+    frontierCamp=true;invalidate();
   }
   function installFrontier(pack){
     if(frontier)return false;
     const result=installFrontierScenery(scene,pack);if(!result)return false;
-    frontier=result;frontierPack=pack;weed.replace(pack.Tumbleweed);replaceFrontierCamp();return true;
+    frontier=result;frontierPack=pack;weed.replace(pack.Tumbleweed);replaceFrontierCamp();invalidate();return true;
+  }
+  function obstacles(){
+    if(cachedFootprints)return cachedFootprints;
+    const size={fire:[.43,.43],lantern:[.07,.07],bench:[.41,.22],chair:[.30,.52],crate:[.36,.29],bale:[.42,.23],bedroll:[.38,.27],saddle:[.39,.31],trunk:[.46,.28]};
+    const exact=(id,obj)=>{
+      obj.updateWorldMatrix(true,true);const b=new THREE.Box3().setFromObject(obj,true);
+      return b.isEmpty()?null:padBox(id,b.min.x,b.max.x,b.min.z,b.max.z);
+    };
+    const foreground=Object.entries(movable).map(([id,obj])=>{
+      // Flames, lantern arm, and moving trunk lid are not floor colliders.
+      if(!["fire","lantern","trunk"].includes(id)){
+        const b=exact(id,obj);if(b)return b;
+      }
+      const [w,d]=size[id],c=Math.abs(Math.cos(obj.rotation.y)),s=Math.abs(Math.sin(obj.rotation.y));
+      const x=w*c+d*s,z=w*s+d*c;return padBox(id,obj.position.x-x,obj.position.x+x,obj.position.z-z,obj.position.z+z);
+    });
+    const decor=[exact("cow-skull",skull),...plants.map(({o},i)=>exact("cactus-"+(i+1),o))].filter(Boolean);
+    return cachedFootprints=[...foreground,...decor,...extras.obstacles(),...(frontier?.obstacles??[])];
+  }
+  function lane(fromX,toX,candidates,extra=0){
+    return chooseClearLane(fromX,toX,candidates,[...obstacles(),...(actor?[actor]:[])],extra);
   }
   return {
     installFrontier,
     async installExtras(){
       await Promise.all([
-        ...["cabin","chicken","horse"].map(async name=>{try{extras.install(name,await loadExtra(name));}catch(e){console.warn("Optional "+name+" unavailable",e);}}),
+        ...["cabin","chicken","horse"].map(async name=>{try{extras.install(name,await loadExtra(name));invalidate();}catch(e){console.warn("Optional "+name+" unavailable",e);}}),
         (async()=>{try{installFrontier(frontierTemplates(await loadExtra("frontier")));}catch(e){console.warn("Optional frontier district unavailable",e);}})()
       ]);
     },
@@ -112,8 +135,8 @@ export function addProps(scene) {
       const place=(name,x,y,z,yaw=0)=>{
         const o=pack[name];o.position.set(x,y,z);o.rotation.y=yaw;return add(o);
       };
-      track("crate",place("SupplyCrate",1.45,0,-.35));
-      pot=place("CoffeePot",1.31,.701,-.46,-.24);
+      track("crate",place("SupplyCrate",1.45,0,-.49));
+      pot=place("CoffeePot",1.31,.701,-.60,-.24);
       cup=place("Mug",...coffeeHome.toArray(),coffeeYaw);resetCup();
       track("bedroll",place("Bedroll",-2.25,0,-1.96,-.23));
       const rack=track("saddle",place("SaddleRack",-1.24,0,-2.45,.18));
@@ -132,7 +155,7 @@ export function addProps(scene) {
         }
       }
       if(pack.TrunkBody&&pack.TrunkLid)trunk.replace(pack.TrunkBody,pack.TrunkLid);
-      western=!!pack.CowSkull;campsite=true;targets.coffee=cup;replaceFrontierCamp();return true;
+      western=!!pack.CowSkull;campsite=true;targets.coffee=cup;replaceFrontierCamp();invalidate();return true;
     },
     layout(){return Object.fromEntries(Object.entries(movable).map(([id,o])=>[id,{x:o.position.x,z:o.position.z,yaw:THREE.MathUtils.radToDeg(o.rotation.y)}]));},
     defaultLayout(){return structuredClone(defaults);},
@@ -147,17 +170,11 @@ export function addProps(scene) {
         pot.position.copy(new THREE.Vector3(-.14,.701,-.11).applyAxisAngle(axis,rot).add(crate.position));pot.rotation.y=rot-.24;
         resetCup();
       }
-      scene.updateMatrixWorld(true);
+      scene.updateMatrixWorld(true);invalidate();
     },
-    obstacles(){
-      // Conservative ground footprints rotate with the scenery. Do not include
-      // particles, lights or the elevated lantern arm in the navigation bounds.
-      const size={fire:[.43,.43],lantern:[.07,.07],bench:[.41,.22],chair:[.30,.52],crate:[.36,.29],bale:[.42,.23],bedroll:[.38,.27],saddle:[.39,.31],trunk:[.46,.28]};
-      return [...Object.entries(movable).map(([id,obj])=>{
-        const [w,d]=size[id],c=Math.abs(Math.cos(obj.rotation.y)),s=Math.abs(Math.sin(obj.rotation.y));
-        const x=w*c+d*s,z=w*s+d*c;return padBox(id,obj.position.x-x,obj.position.x+x,obj.position.z-z,obj.position.z+z);
-      }),...extras.obstacles(),...(frontier?.obstacles??[])];
-    },
+    obstacles(){return obstacles().map(b=>({...b}));},
+    conflicts(){return physicalConflicts(obstacles());},
+    setActor(x,z,wide=false){actor={id:"bob",minX:x-(wide?1.13:.37),maxX:x+(wide?1.13:.37),minZ:z-(wide?.48:.37),maxZ:z+(wide?.65:.37)};},
     fireAudioAt(x,z){return {distance:Math.hypot(x-fire.group.position.x,z-fire.group.position.z),heat:fire.heat};},
     available(kind){return kind!=="coffee"||campsite;},
     openTrunk(on){trunk.setOpen(on);},
@@ -190,7 +207,7 @@ export function addProps(scene) {
       if (kind === "fire") fire.setHeat(1);
       if (kind === "lantern") lantern.extinguish();
       if (kind === "thunder") {flashTime=simTime;lantern.setWind(.8);}
-      if (kind === "wildlife") {if(!extras.active && !animal.group.visible){if(wildlifeCount++%2!==0||!extras.begin())animal.start(simTime);}}
+      if (kind === "wildlife") {if(!extras.active && !animal.group.visible){const chickenLane=lane(-3.9,3.9,[1.75,2.2,2.8,3.4]);if(wildlifeCount++%2!==0||chickenLane===null||!extras.begin(chickenLane)){const rabbitLane=lane(-2.9,2.9,[-3.25,-3.6,1.9,2.4]);if(rabbitLane!==null)animal.start(simTime,rabbitLane);}}}
       if (kind === "tumbleweed") weed.start(simTime);
     },
     restore(kind) {
@@ -409,7 +426,7 @@ function saguaro(h, twoArms = false) {
 
 // ---------- cow skull ----------
 // ---------- tumbleweed ----------
-function tumbleweed(add, onPass) {
+function tumbleweed(add, onPass,chooseLane=()=>-3.55) {
   // a tangle of random line segments inside a sphere
   const pts = [];
   for (let i = 0; i < 260; i++) {
@@ -425,12 +442,12 @@ function tumbleweed(add, onPass) {
   weed.visible = false;
   add(weed, false);
   let start = 8, dir = 1;
-  const z = -2.9, span = 3.4, speed = 1.1;
+  let z=-3.55;const span = 3.4, speed = 1.1;
   return {group:weed,replace(model){weed.clear();weed.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}});},start(t){if(!weed.visible)start=t;},tick(t) {
     const p = (t - start) * speed;
     if (p < 0) return;
     if (p > span * 2) { start = t + 20 + Math.random() * 25; dir = -dir; weed.visible = false; return; }
-    if (!weed.visible) onPass?.();
+    if (!weed.visible){const next=chooseLane();if(next===null){start=t+3;return;}z=next;onPass?.();}
     weed.visible = true;
     const x = dir * (p - span);
     weed.position.set(x, 0.28 + Math.abs(Math.sin(p * 2.2)) * 0.18, z);
@@ -488,7 +505,7 @@ function desertAnimal(add){
     ell(fur,side*.07,.035,.12,.038,.035,.07);ell(fur,side*.08,.055,-.075,.062,.05,.10);
   }
   g.add(body);g.visible=false;add(g,false);let start=-Infinity,dir=1;
-  return {group:g,start(t){if(g.visible)return;start=t;dir=Math.random()<.5?-1:1;g.visible=true;g.rotation.y=dir*Math.PI/2;g.position.set(-dir*2.9,0,-2.6)},stop(){g.visible=false;start=-Infinity},tick(t){
+  return {group:g,start(t,lane=-3.25){if(g.visible)return;start=t;dir=Math.random()<.5?-1:1;g.visible=true;g.rotation.y=dir*Math.PI/2;g.position.set(-dir*2.9,0,lane)},stop(){g.visible=false;start=-Infinity},tick(t){
     if(!g.visible)return;const p=(t-start)/5.5;
     if(p>=1){g.visible=false;return}
     g.position.x=dir*(-2.9+p*5.8);body.position.y=.16*Math.pow(Math.abs(Math.sin(p*12*Math.PI)),1.5);body.rotation.x=.16*Math.sin(p*24*Math.PI);

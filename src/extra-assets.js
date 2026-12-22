@@ -1,7 +1,8 @@
 // Licensed scenery and critters are served locally. No paid services or AI.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import manifest from "./extra-pack.js?v=1.4.5";
+import {padBox} from "./navigation.js?v=1.4.6";
+import manifest from "./extra-pack.js?v=1.4.6";
 const base=new URL(/* @vite-ignore */ "../models/",import.meta.url).href;
 export async function loadExtra(name){
   const m=manifest[name];
@@ -33,13 +34,13 @@ function scaleAnimal(gltf,height,face){
 }
 export function extraWorld(scene){
   const assets={cabin:false,chicken:false,horse:false},fixed=[];
-  const block=(id,obj)=>{obj.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(obj,true);fixed.push({id,minX:b.min.x-.17,maxX:b.max.x+.17,minZ:b.min.z-.17,maxZ:b.max.z+.17});};
+  const block=(id,obj)=>{obj.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(obj,true);fixed.push(padBox(id,b.min.x,b.max.x,b.min.z,b.max.z));};
   let chicken=null,horse=null,mixer=null,walk=null,peck=null,phase="rest",time=0,dir=1,active=false,passes=0;
   function play(action){if(!action)return;action.reset().play();const other=action===walk?peck:walk;if(other&&other!==action)action.crossFadeFrom(other,.2,false);}
-  function begin(){
+  function begin(lane=1.75){
     if(!chicken||active)return false;
     dir=passes++%2===0?1:-1;phase="walk-in";time=0;active=true;chicken.visible=true;
-    chicken.position.set(-dir*3.2,0,1.18);
+    chicken.position.set(-dir*3.2,0,lane);
     chicken.rotation.y=dir*Math.PI/2;
     play(walk);return true;
   }

@@ -6,7 +6,7 @@ export const EVENT_RULES = Object.freeze({
   tumbleweed:{label:"Watchin' the tumbleweed",effect:"watch",target:"weed",hold:[4,6],gesture:"Looking Around",weight:0,cooldown:10},
   thunder:{label:"Storm's a-brewin'",effect:"thunder",target:"sky",hold:[4,7],gesture:"Scared",weight:1,cooldown:100},
   wildlife:{label:"What's rustlin' out there?",effect:"wildlife",target:"wildlife",hold:[5,8],gesture:"Looking Around",weight:2,cooldown:45},
-  nap:{label:"Catchin' some shut-eye",effect:"nap",hold:[17,43],clip:"Sleeping Idle",weight:2,cooldown:100},
+  nap:{label:"Catchin' some shut-eye",effect:"nap",stand:[0,1.6],hold:[17,43],clip:"Sleeping Idle",weight:2,cooldown:100},
   story:{label:"A tall tale",effect:"story",hold:[10,18],clip:"Talking",weight:3,cooldown:40},
   custom:{label:"A little somethin’ different",effect:"gesture",hold:8,weight:2,cooldown:45},
   quiet:{label:"Stretchin' these bones",effect:"gesture",hold:[3,5],gesture:"Shrugging",weight:2,cooldown:15},

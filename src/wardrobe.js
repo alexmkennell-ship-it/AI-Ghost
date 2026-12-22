@@ -184,6 +184,53 @@ export function clearHangingSleeves(model,id,remember=()=>{}){
    model.updateMatrixWorld(true);
  }
 }
+// Approximate the thighs as capsules, then gently steer an unoccupied arm
+// away from the closest part of either thigh. Keep grasping arms authored.
+function seatedContact(model,side){
+ const joint=name=>model.getObjectByName("mixamorig"+name);
+ const upper=joint(side+"Arm"),fore=joint(side+"ForeArm"),hand=joint(side+"Hand");
+ if(!upper?.parent||!fore?.parent||!hand)return null;
+ const world=o=>o.getWorldPosition(new THREE.Vector3());
+ let nearest=null;
+ for(const leg of ["Left","Right"]){
+  const hip=joint(leg+"UpLeg"),knee=joint(leg+"Leg");if(!hip||!knee)continue;
+  const line=new THREE.Line3(world(hip),world(knee));
+  for(const t of [0,.25,.5,.75,1]){
+   const point=world(fore).lerp(world(hand),t),closest=line.closestPointToPoint(point,true,new THREE.Vector3());
+   const gap=point.distanceTo(closest);
+   if(!nearest||gap<nearest.gap)nearest={gap,point,closest,upper,fore,hand};
+  }
+ }
+ return nearest;
+}
+export function seatedArmClearance(model,side){
+ model.updateMatrixWorld(true);return seatedContact(model,side)?.gap??Infinity;
+}
+export function clearSeatedSleeves(model,id,protectedSides=[],remember=()=>{}){
+ const clearance={mercer:.13,ashcroft:.13,addie:.17,silas:.13}[id];
+ if(!clearance)return;
+ model.updateMatrixWorld(true);
+ const rotation=model.getWorldQuaternion(new THREE.Quaternion());
+ const up=new THREE.Vector3(0,1,0).applyQuaternion(rotation);
+ function aim(bone,end,offset,maxAngle){
+  const origin=bone.getWorldPosition(new THREE.Vector3()),dir=end.getWorldPosition(new THREE.Vector3()).sub(origin);
+  if(dir.lengthSq()<1e-8)return;
+  const q=new THREE.Quaternion().setFromUnitVectors(dir.clone().normalize(),dir.add(offset).normalize());
+  const angle=q.angleTo(new THREE.Quaternion());if(angle<1e-5)return;
+  q.slerp(new THREE.Quaternion(),1-Math.min(1,maxAngle/angle));
+  const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  remember(bone);bone.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
+  model.updateMatrixWorld(true);
+ }
+ for(const [side,sign] of [["Left",1],["Right",-1]]){
+  if(protectedSides.includes(side))continue;
+  const out=new THREE.Vector3(sign,0,0).applyQuaternion(rotation);
+  const offset=gap=>up.clone().multiplyScalar(Math.max(0,clearance-gap)*1.15).addScaledVector(out,Math.max(0,clearance-gap)*.85);
+  let c=seatedContact(model,side);if(!c||c.gap>=clearance)continue;
+  aim(c.upper,c.fore,offset(c.gap),.31);
+  c=seatedContact(model,side);if(c&&c.gap<clearance)aim(c.fore,c.hand,offset(c.gap),.40);
+ }
+}
 function tailoredTrousers(m,matrix,dress=false){
  if(!/^Indigo/.test(m.material.name))return null;
  const pos=m.geometry.attributes.position.clone(),inverse=matrix.clone().invert(),p=new THREE.Vector3();

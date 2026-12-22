@@ -1,9 +1,9 @@
 // A small visibility-graph planner in campsite X/Z coordinates. All colliders
 // include clearance for Bob's torso; a seat may be entered ONLY while sitting.
-export const CLEARANCE=.17;
+export const CLEARANCE=.22;
 export const inside=(p,b)=>p[0]>b.minX+1e-7&&p[0]<b.maxX-1e-7&&p[1]>b.minZ+1e-7&&p[1]<b.maxZ-1e-7;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-export function padBox(id,minX,maxX,minZ,maxZ,pad=CLEARANCE){return {id,minX:minX-pad,maxX:maxX+pad,minZ:minZ-pad,maxZ:maxZ+pad};}
+export function padBox(id,minX,maxX,minZ,maxZ,pad=CLEARANCE){return {id,minX:minX-pad,maxX:maxX+pad,minZ:minZ-pad,maxZ:maxZ+pad,pad};}
 export function clearSegment(a,b,boxes){
   // Slab intersection against the open rectangle; grazing a boundary is fine.
   return !boxes.some(r=>{
@@ -72,4 +72,48 @@ export function chairRoute(start,seat,yaw,boxes){
   if(!clearSegment(entry,seat,other))return null;
   const path=planRoute(start,entry,boxes);
   return path?{entry,near,path,yaw}:null;
+}
+
+// Actual prop footprints are distinct from the larger navigation keep-out
+// boxes. Padding may overlap by design; solid geometry may not.
+export function physicalBox(box){
+ const p=box.pad??0;
+ return {id:box.id,minX:box.minX+p,maxX:box.maxX-p,minZ:box.minZ+p,maxZ:box.maxZ-p};
+}
+export function boxesOverlap(a,b,tolerance=0){
+ return Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX)>tolerance&&Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ)>tolerance;
+}
+export function physicalConflicts(boxes,tolerance=.025){
+ const raw=boxes.map(physicalBox),out=[];
+ for(let i=0;i<raw.length;i++)for(let j=i+1;j<raw.length;j++)if(boxesOverlap(raw[i],raw[j],tolerance))out.push([raw[i].id,raw[j].id]);
+ return out;
+}
+// Every movement step is swept, not just tested at its endpoint. If the
+// scenery has changed after planning, try a fresh path to the same goal.
+export function checkedRouteStep(start,route,boxes,step){
+ if(!route.length)return {point:start.slice(),route:[],blocked:false};
+ let path=route;
+ if(!clearSegment(start,path[0],boxes)||boxes.some(b=>inside(start,b)||inside(path[0],b))){
+  path=planRoute(start,route.at(-1),boxes);
+  if(!path)return {point:start.slice(),route:[],blocked:true};
+  return {point:start.slice(),route:path,blocked:false,replanned:true};
+ }
+ const next=path[0],len=distance(start,next),f=len?Math.min(1,Math.max(0,step)/len):1;
+ const point=[start[0]+(next[0]-start[0])*f,start[1]+(next[1]-start[1])*f];
+ return {point,route:f>=1?path.slice(1):path,blocked:false};
+}
+// A lying skeleton extends much farther sideways than a standing actor.
+// Check the full sleep envelope before routing to a nap spot.
+export function napRoute(start,preferred,boxes){
+ const candidates=[preferred,[0,1.6],[-1.5,1.7],[1,2.15],[-1.6,2.3],[0,2.8]];
+ for(const p of candidates){
+  const envelope={minX:p[0]-1.13,maxX:p[0]+1.13,minZ:p[1]-.48,maxZ:p[1]+.65};
+  if(boxes.some(b=>boxesOverlap(envelope,physicalBox(b),-.04)))continue;
+  const path=planRoute(start,p,boxes);if(path)return {path,entry:p.slice(),end:p.slice(),yaw:0};
+ }
+ return null;
+}
+export function chooseClearLane(fromX,toX,candidates,boxes,extra=.0){
+ const padded=extra?boxes.map(b=>padBox(b.id,b.minX,b.maxX,b.minZ,b.maxZ,extra)):boxes;
+ return candidates.find(z=>clearSegment([fromX,z],[toX,z],padded)&&!padded.some(b=>inside([fromX,z],b)||inside([toX,z],b)))??null;
 }
