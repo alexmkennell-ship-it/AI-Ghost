@@ -90,5 +90,51 @@ export default {
       }
     ],
     "sha256": "605cc40f941a9a51a969bde8df30a63b57cf75f300a2c0aa9cb09368e83050ee"
+  },
+  "frontier": {
+    "bytes": 9151764,
+    "sha256": "32dee21de342eb20b4dffbfc11a77e66545c70aa1b62848b0877e6e0a681e8ce",
+    "parts": [
+      {
+        "name": "frontier.glb.gz.part01",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part02",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part03",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part04",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part05",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part06",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part07",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part08",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part09",
+        "bytes": 480000
+      },
+      {
+        "name": "frontier.glb.gz.part10",
+        "bytes": 62414
+      }
+    ]
   }
 };

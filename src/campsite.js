@@ -1,7 +1,7 @@
 // Curated western meshes with a local Blender fallback. The stable asset
 // roots preserve the interaction coordinates and Studio layouts.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { loadExtra } from "./extra-assets.js?v=1.2.1";
+import { loadExtra } from "./extra-assets.js?v=1.3.0";
 export const CAMP_ASSETS=Object.freeze(["Campfire","LanternPost","Lantern","FireBench","SupplyCrate","CoffeePot","Mug","Bedroll","SaddleRack","Saddle","RockingChair"]);
 export const WESTERN_ASSETS=Object.freeze([...CAMP_ASSETS,"CowSkull","SaguaroA","SaguaroB","TrunkBody","TrunkLid"]);
 const URL_BASE = new URL(/* @vite-ignore */ "../models/",import.meta.url).href;

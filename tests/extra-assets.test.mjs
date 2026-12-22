@@ -26,3 +26,12 @@ test("western pack includes all original interaction roots and the new scenery",
   const triangles=j.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+j.accessors[p.indices].count/3,0);
   assert.ok(triangles<120000);
 });
+test("frontier collection includes all declared roots and stays inside its streaming budget",async()=>{
+ const {FRONTIER_MODELS}=await import("../src/frontier.js");const m=manifest.frontier;
+ const b=gunzipSync(Buffer.concat(m.parts.map(p=>readFileSync(new URL("../models/"+p.name,import.meta.url)))));
+ const j=JSON.parse(b.toString("utf8",20,20+b.readUInt32LE(12)));
+ assert.deepEqual(j.scenes[0].nodes.map(i=>j.nodes[i].name).sort(),[...FRONTIER_MODELS].sort());
+ assert.ok(m.parts.reduce((s,p)=>s+p.bytes,0)<5*1024*1024);
+ const triangles=j.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+j.accessors[p.indices].count/3,0);
+ assert.ok(triangles<150000,"triangle budget "+triangles);
+});

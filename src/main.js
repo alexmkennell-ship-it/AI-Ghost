@@ -1,1 +1,1 @@
-import "./bob.js?v=1.2.1";
+import "./bob.js?v=1.3.0";

@@ -1,9 +1,11 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.2.1";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.3.0";
 
-import {SPIRITS} from "./spirits.js?v=1.2.1";
+import dialogueBank from "./world-dialogue-data.js?v=1.3.0";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.3.0";
+import {SPIRITS} from "./spirits.js?v=1.3.0";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -13,6 +15,22 @@ let meter = null;
 let level = 0; // smoothed 0..1 loudness of whatever Bob is saying right now
 let cloudAllowed=true;
 export function setCloudAllowed(allowed){cloudAllowed=!!allowed;}
+let ambientSource=null,ambientGain=null,ambientTarget=0;
+// Dedicated loop; no network request, no voice-meter input, no paid audio.
+export function setFireAmbience(enabled,distance=0,heat=1){
+ const target=enabled&&ctx?.state==="running"?fireVolume(distance,heat):0;
+ if(!ctx||(!ambientSource&&!target)){ambientTarget=0;return;}
+ if(!ambientSource&&target){
+   ambientSource=ctx.createBufferSource();ambientSource.buffer=makeCrackle(ctx);ambientSource.loop=true;
+   ambientGain=ctx.createGain();ambientGain.gain.value=0;
+   ambientSource.connect(ambientGain);ambientGain.connect(ctx.destination);ambientSource.start();
+ }
+ if(!ambientGain)return;
+ if(Math.abs(target-ambientTarget)>.00015||!target&&ambientTarget){
+   ambientTarget=target;ambientGain.gain.setTargetAtTime(target,ctx.currentTime,.18);
+ }
+}
+export function fireAmbienceVolume(){return ambientTarget;}
 let fakeTalk = 0; // >0 while the browser's built-in voice is talking (no analyser available)
 
 // iOS/iPadOS can route simultaneous mic + WebAudio through the phone receiver.
@@ -279,7 +297,7 @@ export function stopRecording(){
   for(const src of [recordedSource,recordedEffect]){try{src?.stop();}catch{}}
   recordedSource=null;recordedEffect=null;level=0;
 }
-export async function playRecording(file,{speech=true,onStart}={}){
+export async function playRecording(file,{speech=true,onStart,offset=0,duration=null}={}){
   if(!ctx||!(/^[a-z-]+\.mp3$/.test(file)))return false;
   if(!await preparePlayback())return false;
   const token=recordingToken;
@@ -288,19 +306,31 @@ export async function playRecording(file,{speech=true,onStart}={}){
     if(!buf){
       const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
       if(url.origin!==location.origin)throw new Error("Local recordings only");
-      const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");
-      buf=await ctx.decodeAudioData(await response.arrayBuffer());
+      let data;
+      if(file==="world-dialogue.mp3"){
+        const parts=await Promise.all(dialogueBank.parts.map(async p=>{
+          const r=await fetch(new URL(p.name,url));if(!r.ok)throw Error("Dialogue unavailable");
+          const b=await r.arrayBuffer();if(b.byteLength!==p.bytes)throw Error("Dialogue clip incomplete");return b;
+        }));
+        data=await new Blob(parts).arrayBuffer();if(data.byteLength!==dialogueBank.bytes)throw Error("Dialogue size mismatch");
+        if(globalThis.crypto?.subtle){
+          const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
+          if(hash!==dialogueBank.sha256)throw Error("Dialogue checksum mismatch");
+        }
+      }else{const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");data=await response.arrayBuffer();}
+      buf=await ctx.decodeAudioData(data);
       // Avoid starting an asynchronous recording after projection exited.
       if(token!==recordingToken)return false;
       recordedBuffers.set(file,buf);
     }
     if(token!==recordingToken||!recordingReady())return false;
+    if(!Number.isFinite(offset)||offset<0||offset>=buf.duration||(duration!==null&&(!Number.isFinite(duration)||duration<=0||offset+duration>buf.duration+.05)))return false;
     return await new Promise(resolve=>{
       const src=ctx.createBufferSource();src.buffer=buf;
       if(speech){recordedSource=src;recordingActive=true;src.connect(analyser);}
       else{recordedEffect=src;const gain=ctx.createGain();gain.gain.value=.25;src.connect(gain);gain.connect(ctx.destination);}
       src.onended=()=>{if(recordedSource===src){recordedSource=null;recordingActive=false;}if(recordedEffect===src)recordedEffect=null;resolve(true);};
-      src.start();onStart?.(buf.duration);
+      if(duration===null)src.start(0,offset);else src.start(0,offset,duration);onStart?.(duration??buf.duration);
     });
   }catch(e){console.warn("Local recording unavailable",e);return false;}
 }

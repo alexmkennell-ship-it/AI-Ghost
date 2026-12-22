@@ -4,8 +4,9 @@ import * as THREE from "three";
 import {padBox} from "./navigation.js?v=chair-entry-1";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.2.1";
-import {costumeTrunk} from "./wardrobe.js?v=1.2.1";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.3.0";
+import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.3.0";
+import {costumeTrunk} from "./wardrobe.js?v=1.3.0";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;
@@ -45,6 +46,7 @@ export function addProps(scene) {
   const animal=desertAnimal(add);targets.wildlife=animal.group;
   const trunk=costumeTrunk();trunk.group.position.set(2.36,0,.63);trunk.group.rotation.y=THREE.MathUtils.degToRad(160);track("trunk",add(trunk.group));
   ticks.push((t,dt)=>trunk.tick(dt));
+  let frontier=null,frontierPack=null,frontierCamp=false;
   let campsite=false,western=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
   const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
@@ -77,9 +79,29 @@ export function addProps(scene) {
   });
   ticks.push(fire.tick, lantern.tick, weed.tick,(_,dt)=>extras.tick(dt));
   let wildlifeCount=0;
+  function replaceFrontierCamp(){
+    if(!frontierPack||!campsite||frontierCamp)return;
+    // Retain the exact movable roots so Studio layouts and coffee navigation
+    // still describe the same objects. Whole saddle contains its own stand.
+    movable.saddle.clear();movable.saddle.add(frontierPack.SaddleAssembly);
+    movable.bedroll.clear();movable.bedroll.add(frontierPack.RolledBedroll);
+    for(const key of ["SaddleAssembly","RolledBedroll"]){
+      frontierPack[key].traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    }
+    frontierCamp=true;
+  }
+  function installFrontier(pack){
+    if(frontier)return false;
+    const result=installFrontierScenery(scene,pack);if(!result)return false;
+    frontier=result;frontierPack=pack;weed.replace(pack.Tumbleweed);replaceFrontierCamp();return true;
+  }
   return {
+    installFrontier,
     async installExtras(){
-      await Promise.all(["cabin","chicken","horse"].map(async name=>{try{extras.install(name,await loadExtra(name));}catch(e){console.warn("Optional "+name+" unavailable",e);}}));
+      await Promise.all([
+        ...["cabin","chicken","horse"].map(async name=>{try{extras.install(name,await loadExtra(name));}catch(e){console.warn("Optional "+name+" unavailable",e);}}),
+        (async()=>{try{installFrontier(frontierTemplates(await loadExtra("frontier")));}catch(e){console.warn("Optional frontier district unavailable",e);}})()
+      ]);
     },
     installCampsite(pack){
       // Validate the entire pack before replacing any placeholder.
@@ -110,7 +132,7 @@ export function addProps(scene) {
         }
       }
       if(pack.TrunkBody&&pack.TrunkLid)trunk.replace(pack.TrunkBody,pack.TrunkLid);
-      western=!!pack.CowSkull;campsite=true;targets.coffee=cup;return true;
+      western=!!pack.CowSkull;campsite=true;targets.coffee=cup;replaceFrontierCamp();return true;
     },
     layout(){return Object.fromEntries(Object.entries(movable).map(([id,o])=>[id,{x:o.position.x,z:o.position.z,yaw:THREE.MathUtils.radToDeg(o.rotation.y)}]));},
     defaultLayout(){return structuredClone(defaults);},
@@ -134,8 +156,9 @@ export function addProps(scene) {
       return [...Object.entries(movable).map(([id,obj])=>{
         const [w,d]=size[id],c=Math.abs(Math.cos(obj.rotation.y)),s=Math.abs(Math.sin(obj.rotation.y));
         const x=w*c+d*s,z=w*s+d*c;return padBox(id,obj.position.x-x,obj.position.x+x,obj.position.z-z,obj.position.z+z);
-      }),...extras.obstacles()];
+      }),...extras.obstacles(),...(frontier?.obstacles??[])];
     },
+    fireAudioAt(x,z){return {distance:Math.hypot(x-fire.group.position.x,z-fire.group.position.z),heat:fire.heat};},
     available(kind){return kind!=="coffee"||campsite;},
     openTrunk(on){trunk.setOpen(on);},
     trunkHandle(){return trunk.handle();},
@@ -176,7 +199,7 @@ export function addProps(scene) {
       if (kind === "thunder") lantern.setWind(0);
       if (kind === "coffee") resetCup();
     },
-    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible||extras.active,extras:extras.states(),flash:flash.intensity,campsite,western,trunkOpen:trunk.openness,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
+    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible||extras.active,extras:extras.states(),flash:flash.intensity,campsite,western,frontier:!!frontier,frontierCamp,trunkOpen:trunk.openness,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
     setProjection(on){extras.setProjection(on);weatherEnabled=on;nextOutage=simTime+55+Math.random()*55;if(!on){trunk.setOpen(false);lantern.relight();flashTime=-100;animal.stop();resetCup();events.length=0;}},
     pick(raycaster) {
       const hits = raycaster.intersectObjects([fire.group, lantern.group,trunk.group,...(cup?[cup]:[])], true);
@@ -394,15 +417,16 @@ function tumbleweed(add, onPass) {
     const b = a.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(0.12));
     pts.push(a, b);
   }
-  const weed = new THREE.LineSegments(
+  const placeholder = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(pts),
     new THREE.LineBasicMaterial({ color: 0x8a6a42, transparent: true, opacity: 0.9 })
   );
+  const weed=new THREE.Group();weed.name="Rolling tumbleweed";weed.add(placeholder);
   weed.visible = false;
   add(weed, false);
   let start = 8, dir = 1;
   const z = -2.9, span = 3.4, speed = 1.1;
-  return {group:weed,start(t){if(!weed.visible)start=t;},tick(t) {
+  return {group:weed,replace(model){weed.clear();weed.add(model);model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}});},start(t){if(!weed.visible)start=t;},tick(t) {
     const p = (t - start) * speed;
     if (p < 0) return;
     if (p > span * 2) { start = t + 20 + Math.random() * 25; dir = -dir; weed.visible = false; return; }

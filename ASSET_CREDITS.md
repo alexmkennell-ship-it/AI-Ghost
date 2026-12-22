@@ -21,3 +21,6 @@ Each model listed below is distributed under [Creative Commons Attribution 4.0](
 * **[Free Desert Environment](https://sketchfab.com/3d-models/free-desert-environment-88b4a132b87d41d4bc4ad3dab038efb2)** — SimplePolygon (two cactus meshes).
 
 The original mug, saddle, saddle rack and lantern post preserve their fitted attachment and interaction points. The original hay bale, tumbleweed and wildlife fallback remain in place. Original Blender pack is retained as a compatibility fallback. No Sketchfab account or downloads are needed at runtime.
+
+## Frontier district (v1.3.0)
+Twenty-one meshes from the [Grab3D Cozy Wild West kit](https://grab3d.com/kits/cozy-wild-west/) and associated downloads are donated under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): saddle, bedroll, tumbleweed, saloon, general store, sheriff office, bank, barbershop, hotel, jail, storefront, covered wagon, stagecoach, wooden boardwalk, signpost, desert rock arch, mine entrance, saddlebags, boots, lasso, and gold pan. Adapted in Blender: reduced triangle counts and embedded textures, normalized interaction pivots for the saddle, bedroll and tumbleweed, fitted the town to the existing stage, added subtle window illumination. The remaining wardrobe and breakfast assets are archived separately; this release does not change the rig's clothes or add enterable interiors.

@@ -3,18 +3,19 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.2.1";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.3.0";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.2.1";
-import { loadCampsite } from "./campsite.js?v=1.2.1";
+import { createStage } from "./scene.js?v=1.3.0";
+import { loadCampsite } from "./campsite.js?v=1.3.0";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory } from "./voice.js?v=1.2.1";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.3.0";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.2.1";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.3.0";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.2.1";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.2.1";
-import {createWardrobe} from "./wardrobe.js?v=1.2.1";
+import {createStudio} from "./studio.js?v=1.3.0";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.3.0";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.3.0";
+import {createWardrobe} from "./wardrobe.js?v=1.3.0";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -119,6 +120,7 @@ const demo = new URLSearchParams(location.search).has("demo");
 const manual=new URLSearchParams(location.search).has("manual");
 const director = createIdleDirector({minGap:manual?99999:demo?2:13,maxGap:manual?99999:demo?4:30,pace:demo?.35:1});
 const pickVoice=createVoicePicker();
+const pickWorldLine=createWorldDialoguePicker();
 // The three physical-only wave excuses remain archived; they no longer match
 // commands automatically because the new body can actually wave.
 const originalStories=voiceRecordings.filter(p=>p.id!=="wave-archive").map(p=>({id:"cedar-"+p.id,voiceId:p.id,text:p.text}));
@@ -872,10 +874,19 @@ function startWorldActivity(rule) {
     if(rule.kind==="thunder"&&soundWanted)playRecording("thunder.mp3",{speech:false});
   }
 }
+function activityDialogue(a){
+  if(a.lineAttempted||!soundWanted||!recordingReady()||a.kind==="story")return;
+  a.lineAttempted=true;
+  const take=pickWorldLine(currentSpirit,a.kind);if(!take)return;
+  a.lineActive=true;a.line=take.text;
+  playRecording(take.file,{offset:take.offset,duration:take.duration,onStart:()=>{
+    if(activity===a&&soundWanted){caption(take.text);a.lineSpeaking=true;}
+  }}).finally(()=>{a.lineActive=false;a.lineSpeaking=false;if(activity===a){hideCaption(600);}});
+}
 function stopWorldActivity(resetPosition=false){
   if(!activity)return;
   stage.props?.restore(activity.kind);
-  if(activity.kind==="story"){stopRecording();hideCaption(0);}
+  if(activity.kind==="story"||activity.lineActive||activity.lineSpeaking){stopRecording();hideCaption(0);}
   activity=null;walk.active=false;walk.route=[];
   if(resetPosition)resetToHome();
   walk.target=walk.x;walk.zTarget=walk.z;faceYaw(pointYaw("home",interactionPoint("home")));
@@ -913,6 +924,7 @@ function tickWorldActivity(now,dt){
   }
   if(!activity)return;
   const a=activity;
+  if(["inspect","react","wake-stand"].includes(a.phase))activityDialogue(a);
   if(!projection||now-a.started>100){stopWorldActivity(true);director.defer(now);return;}
   if(a.phase==="turn"&&turned()){
     beginRoute(a.nav.path);a.phase="approach";
@@ -1092,7 +1104,7 @@ async function enableProjectionSound(){
 }
 projectionBtn.addEventListener("click",()=>{if(setProjection(!projection,true)&&projection)enableProjectionSound();});
 audioBtn.addEventListener("click",()=>{
-  if(soundWanted){soundWanted=false;stopRecording();if(possession)window.speechSynthesis?.cancel();audioBtn.textContent="Enable sound";}
+  if(soundWanted){soundWanted=false;setFireAmbience(false);stopRecording();hideCaption(0);if(possession)window.speechSynthesis?.cancel();audioBtn.textContent="Enable sound";}
   else enableProjectionSound();
 });
 window.addEventListener("pointermove",()=>{if(projection)showProjectionControl();});
@@ -1106,7 +1118,7 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
 window.bobProjection={
   trigger(kind){if(projection)director.request(kind);},
   summon:requestPossession,
-  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,story:activity?.story||null,clip:base};}
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,fireVolume:fireAmbienceVolume(),dialogue:activity?.lineSpeaking?activity.line:null,story:activity?.story||null,clip:base};}
 };
 
 // ---------- animation studio ----------
@@ -1354,6 +1366,11 @@ function frame() {
     jaw.quaternion.copy(jawClosed).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),jawOpening*.47));
   }
   if(model){applyPose(pose,false);updateCupAfterPose();}
+  // Sound follows Bob's distance from his fire, independent of speech/jaw.
+  if(projection&&soundWanted&&!studioActive){
+    const f=stage.props?.fireAudioAt(walk.x,walk.z);
+    setFireAmbience(!!f,f?.distance,f?.heat);
+  }else setFireAmbience(false);
   // Voice energy animates the jaw and head only. No speech-driven lighting.
   stage.update(dt, t);
 }
