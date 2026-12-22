@@ -3,11 +3,12 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createStage } from "./scene.js?v=camp-props-2";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording } from "./voice.js";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn } from "./voice.js?v=original-voice-1";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
 import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=pose-polish-1";
 import {firePoseTime} from "./studio-presets.js";
@@ -110,7 +111,11 @@ function resetToHome(){const h=interactionPoint("home");walk.x=h.x;walk.z=h.z;wa
 const demo = new URLSearchParams(location.search).has("demo");
 const manual=new URLSearchParams(location.search).has("manual");
 const director = createIdleDirector({minGap:manual?99999:demo?2:13,maxGap:manual?99999:demo?4:30,pace:demo?.35:1});
-const pickStory=createStoryPicker(storyManifest);
+const pickVoice=createVoicePicker();
+// The three physical-only wave excuses remain archived; they no longer match
+// commands automatically because the new body can actually wave.
+const originalStories=voiceRecordings.filter(p=>p.id!=="wave-archive").map(p=>({id:"cedar-"+p.id,voiceId:p.id,text:p.text}));
+const pickStory=createStoryPicker([...originalStories,...storyManifest]);
 let soundWanted=false;
 const audioBtn=$("projection-audio");
 const projectionBtn = $("projection-toggle");
@@ -558,6 +563,28 @@ function say(text, { cloud = false } = {}) {
   });
 }
 
+// Local, original Cedar audio: the analyser already drives the independent
+// Blender jaw. The microphone pauses for playback, just as on the old Pi.
+async function sayOriginal(take){
+  if(!take)return;
+  if(!recordingReady())return say(take.text,{cloud:false});
+  linesQueued++;
+  ears?.pause(true);setState("thinking");setBase(IDLE,.35);
+  let started=false;
+  try{
+    const ok=await playRecording(take.file,{onStart:()=>{
+      started=true;setState("talking");caption(take.text);setBase("Talking",.35);
+    }});
+    if(!ok&&!started)await say(take.text,{cloud:false});
+  }finally{
+    if(--linesQueued===0){
+      hideCaption();lastInteraction=performance.now();
+      if(state==="talking"||state==="thinking"){setState("idle");setBase(IDLE,.35);}
+      ears?.pause(false);
+    }
+  }
+}
+
 // ---------- conversation ----------
 async function hear(text, typed = false) {
   text = text.trim();
@@ -587,6 +614,11 @@ async function hear(text, typed = false) {
     return say("Yee-haw! You hollered, partner?");
   }
 
+  const saved=findSavedPhrase(text);
+  if(saved){
+    rememberLocalTurn(text,saved.text);
+    return sayOriginal(pickVoice(saved.id));
+  }
   setState("thinking");
   setBase("Breathing Idle");
   if (Math.random() < 0.4) gesture("Looking Around");
@@ -800,7 +832,7 @@ function startWorldActivity(rule) {
   }else if(rule.kind==="nap"){
     a.phase="nap";a.until=now+rule.hold;setBase("Sleeping Idle",1.5);
   }else if(rule.kind==="story"){
-    a.phase="story";const story=pickStory();a.story=story.id;a.until=now+story.duration+12;
+    a.phase="story";const chosen=pickStory();const story=chosen.voiceId?{...chosen,...pickVoice(chosen.voiceId),id:chosen.id}:chosen;a.story=story.id;a.until=now+story.duration+12;
     setBase("Talking",.55);
     playRecording(story.file,{onStart:duration=>{if(activity===a){a.until=performance.now()/1000+duration+1;}}}).then(()=>{if(activity===a)a.until=performance.now()/1000+.35;});
   }else{
@@ -1207,7 +1239,7 @@ ui.wake.addEventListener("click", async () => {
 
   if (state === "idle") {
     gesture("Waving");
-    say("Howdy, partner! Name's Bob. What's on your mind?");
+    sayOriginal(pickVoice("name"));
   }
 });
 
@@ -1217,7 +1249,7 @@ ui.form.addEventListener("submit", (e) => {
   e.preventDefault();
   const v = ui.text.value;
   ui.text.value = "";
-  if (state === "thinking") return;
+  if (state === "thinking" || state === "talking" || linesQueued) return;
   hear(v, true);
 });
 

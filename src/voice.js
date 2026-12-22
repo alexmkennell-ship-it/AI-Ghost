@@ -1,8 +1,9 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js";
+
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
-const VOICE = { voice: "onyx", speed: 0.8, pitch: -2.0 };
 
 let ctx = null;
 let analyser = null;
@@ -49,6 +50,10 @@ export function voiceLevel() {
 
 // ---------- chat ----------
 const history = [];
+export function rememberLocalTurn(prompt,reply){
+  history.push({role:"user",content:prompt},{role:"assistant",content:reply});
+  if(history.length>24)history.splice(0,history.length-24);
+}
 
 export async function ask(prompt) {
   if(!cloudAllowed)throw new Error("Cloud conversation disabled in projection mode");
@@ -60,7 +65,7 @@ export async function ask(prompt) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // `history` is extra context; the worker can ignore it if it doesn't use it
-      body: JSON.stringify({ prompt, history: history.slice(-8) }),
+      body: JSON.stringify(cloudChatPayload(prompt,history)),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error(`Chat ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -74,6 +79,7 @@ export async function ask(prompt) {
     }
     reply = reply || "Well shoot, reckon I'm tongue-tied.";
     history.push({ role: "assistant", content: reply });
+    if(history.length>24)history.splice(0,history.length-24);
     return reply;
   } finally {
     clearTimeout(timer);
@@ -97,15 +103,23 @@ export function speak(text, onStart, { cloud = false } = {}) {
 }
 
 /** Pre-fetches TTS audio so it is ready by the time the queue reaches it. */
-function fetchTTS(text) {
-  return fetch(`${WORKER_URL}/tts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, ...VOICE }),
-  }).then(async (r) => {
-    if (!r.ok) throw new Error(`TTS ${r.status}`);
-    return r.arrayBuffer();
+// Keep the existing working proxy. Prefer the original Cedar voice; old
+// proxies may reject it. Only retry a clear unsupported-voice client error,
+// not a timeout, API quota failure, or a successful but malformed reply.
+export async function fetchTTS(text) {
+  if(!cloudAllowed)throw new Error("Cloud speech disabled in projection mode");
+  const send=compatible=>fetch(`${WORKER_URL}/tts`,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(voiceRequest(text,compatible)),
   });
+  let r=await send(false);
+  if(!r.ok&&(r.status===400||r.status===422)){
+    const detail=await r.text();
+    if(cloudAllowed&&/voice/i.test(detail)&&/unsupported|invalid|not (?:supported|allowed)|must be one of|allowed values/i.test(detail))r=await send(true);
+    else throw new Error(`TTS ${r.status}`);
+  }
+  if(!r.ok)throw new Error(`TTS ${r.status}`);
+  return r.arrayBuffer();
 }
 
 async function speakNow(text, onStart, pending) {
