@@ -5,7 +5,7 @@ export const STUDIO_KEY="bob-animation-studio-v1";
 export const ROUTINES={idle:8,fire:20,coffee:9,lantern:5,nap:20,story:15,thunder:5,wildlife:5,tumbleweed:5,quiet:4,custom:8};
 export const JOINTS=["Hips","Spine","Spine1","Spine2","Neck","Head","Jaw","LeftShoulder","RightShoulder","LeftArm","RightArm","LeftForeArm","RightForeArm","LeftHand","RightHand","LeftUpLeg","RightUpLeg","LeftLeg","RightLeg","LeftFoot","RightFoot","LeftToeBase","RightToeBase"];
 export const MARKS=["home","fire","coffee","lantern"];
-export const OBJECTS=["fire","bench","chair","crate","lantern","bale","bedroll","saddle"];
+export const OBJECTS=["fire","bench","chair","crate","lantern","bale","bedroll","saddle","trunk"];
 const finite=(v,min,max)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=max;
 export const emptyStudio=()=>({version:1,poses:{},marks:{},layout:{}});
 export function defaultStudio(){return {version:1,presetRevision:PRESET_REVISION,poses:structuredClone(POLISHED_POSES),marks:{},layout:{}};}

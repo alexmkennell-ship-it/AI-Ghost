@@ -4,11 +4,14 @@ import * as THREE from "three";
 import {padBox} from "./navigation.js?v=chair-entry-1";
 
 import {cowSkull} from "./cow-skull.js";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.2.0";
+import {costumeTrunk} from "./wardrobe.js?v=1.2.0";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;
 
 export function addProps(scene) {
+  const extras=extraWorld(scene);
   const ticks = [], targets = {}, events = [], movable={}, defaults={};
   const track=(id,obj)=>{movable[id]=obj;defaults[id]={x:obj.position.x,z:obj.position.z,yaw:THREE.MathUtils.radToDeg(obj.rotation.y)};return obj;};
   const add = (obj, shadow = true) => {
@@ -20,9 +23,9 @@ export function addProps(scene) {
   const fire = campfire(add, new THREE.Vector3(-1.65, 0, -.8));
   const lantern = lanternPost(add, new THREE.Vector3(0.85, 0, -1.6));
   targets.fire = track("fire",fire.group); targets.lantern = track("lantern",lantern.group);
-  add(saguaro(2.6), false).position.set(-2.3, 0, -5.5);
+  add(saguaro(2.6), false).position.set(-6.2, 0, -5.5);
   add(saguaro(3.3, true), false).position.set(2.7, 0, -7);
-  add(saguaro(1.9), false).position.set(4.5, 0, -4.5);
+  add(saguaro(1.9), false).position.set(6.1, 0, -5.2);
   const skull = add(cowSkull());
   skull.scale.setScalar(0.95);
   skull.position.set(-1.85, 0, -.12);
@@ -40,6 +43,8 @@ export function addProps(scene) {
   }
   seat.position.set(-.82,0,-.8);seat.rotation.y=Math.PI/2;add(seat);track("bench",seat);
   const animal=desertAnimal(add);targets.wildlife=animal.group;
+  const trunk=costumeTrunk();trunk.group.position.set(2.36,0,.63);trunk.group.rotation.y=THREE.MathUtils.degToRad(160);track("trunk",add(trunk.group));
+  ticks.push((t,dt)=>trunk.tick(dt));
   let campsite=false,cup=null,pot=null,cupHeld=false,coffeeSpill=0;
   const coffeeHome=new THREE.Vector3(1.58,.701,-.18);let coffeeYaw=Math.PI;
   const gripLocal=new THREE.Vector3(.101,.061,0);
@@ -70,8 +75,12 @@ export function addProps(scene) {
     flash.intensity=elapsed>=0&&elapsed<.35? .95*Math.sin(Math.PI*elapsed/.35):0;
     if(weatherEnabled && t>nextOutage){lantern.extinguish();events.push("lantern");nextOutage=t+95+Math.random()*90;}
   });
-  ticks.push(fire.tick, lantern.tick, weed.tick);
+  ticks.push(fire.tick, lantern.tick, weed.tick,(_,dt)=>extras.tick(dt));
+  let wildlifeCount=0;
   return {
+    async installExtras(){
+      await Promise.all(["cabin","chicken","horse"].map(async name=>{try{extras.install(name,await loadExtra(name));}catch(e){console.warn("Optional "+name+" unavailable",e);}}));
+    },
     installCampsite(pack){
       // Validate the entire pack before replacing any placeholder.
       const names=["Campfire","LanternPost","Lantern","FireBench","SupplyCrate","CoffeePot","Mug","Bedroll","SaddleRack","Saddle","RockingChair"];
@@ -112,13 +121,16 @@ export function addProps(scene) {
     obstacles(){
       // Conservative ground footprints rotate with the scenery. Do not include
       // particles, lights or the elevated lantern arm in the navigation bounds.
-      const size={fire:[.43,.43],lantern:[.07,.07],bench:[.41,.22],chair:[.30,.52],crate:[.36,.29],bale:[.42,.23],bedroll:[.38,.27],saddle:[.39,.31]};
-      return Object.entries(movable).map(([id,obj])=>{
+      const size={fire:[.43,.43],lantern:[.07,.07],bench:[.41,.22],chair:[.30,.52],crate:[.36,.29],bale:[.42,.23],bedroll:[.38,.27],saddle:[.39,.31],trunk:[.46,.28]};
+      return [...Object.entries(movable).map(([id,obj])=>{
         const [w,d]=size[id],c=Math.abs(Math.cos(obj.rotation.y)),s=Math.abs(Math.sin(obj.rotation.y));
         const x=w*c+d*s,z=w*s+d*c;return padBox(id,obj.position.x-x,obj.position.x+x,obj.position.z-z,obj.position.z+z);
-      });
+      }),...extras.obstacles()];
     },
     available(kind){return kind!=="coffee"||campsite;},
+    openTrunk(on){trunk.setOpen(on);},
+    trunkHandle(){return trunk.handle();},
+    trunkContents(){return trunk.contents();},
     cupGrip(){return campsite?coffeeGrip():null;},
     holdCup(grip,yaw,tilt=0,spillOrigin=null,twist=1){
       if(!cup||!grip)return;
@@ -132,9 +144,11 @@ export function addProps(scene) {
     tick(t, dt) { ticks.forEach(f => f(t, dt)); },
     drain() { return events.splice(0); },
     target(kind) {
+      if (kind === "trunk") return trunk.contents();
       if (kind === "fire") return fire.group.position.clone().add(new THREE.Vector3(0, .72, 0));
       if (kind === "lantern") return lantern.group.localToWorld(new THREE.Vector3(-.32,1.30,0));
       if (kind === "weed" && weed.group.visible) return weed.group.position.clone();
+      if (kind === "wildlife" && extras.active) return extras.target();
       if (kind === "wildlife" && animal.group.visible) return animal.group.position.clone().add(new THREE.Vector3(0,.3,0));
       if (kind === "sky") return new THREE.Vector3(-5,5,-6);
       if (kind === "coffee" && campsite) return coffeeGrip();
@@ -144,7 +158,7 @@ export function addProps(scene) {
       if (kind === "fire") fire.setHeat(1);
       if (kind === "lantern") lantern.extinguish();
       if (kind === "thunder") {flashTime=simTime;lantern.setWind(.8);}
-      if (kind === "wildlife") animal.start(simTime);
+      if (kind === "wildlife") {if(!extras.active && !animal.group.visible){if(wildlifeCount++%2!==0||!extras.begin())animal.start(simTime);}}
       if (kind === "tumbleweed") weed.start(simTime);
     },
     restore(kind) {
@@ -153,14 +167,14 @@ export function addProps(scene) {
       if (kind === "thunder") lantern.setWind(0);
       if (kind === "coffee") resetCup();
     },
-    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible,flash:flash.intensity,campsite,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
-    setProjection(on){weatherEnabled=on;nextOutage=simTime+55+Math.random()*55;if(!on){lantern.relight();flashTime=-100;animal.stop();resetCup();events.length=0;}},
+    states() { return {fire:fire.heat,lantern:lantern.wind,lanternLit:lantern.lit,animal:animal.group.visible||extras.active,extras:extras.states(),flash:flash.intensity,campsite,trunkOpen:trunk.openness,cupHeld,coffeeSpill,mug:cup?.position.toArray()??null}; },
+    setProjection(on){extras.setProjection(on);weatherEnabled=on;nextOutage=simTime+55+Math.random()*55;if(!on){trunk.setOpen(false);lantern.relight();flashTime=-100;animal.stop();resetCup();events.length=0;}},
     pick(raycaster) {
-      const hits = raycaster.intersectObjects([fire.group, lantern.group,...(cup?[cup]:[])], true);
+      const hits = raycaster.intersectObjects([fire.group, lantern.group,trunk.group,...(cup?[cup]:[])], true);
       if (!hits.length) return null;
       let object = hits[0].object;
-      while (object && object !== fire.group && object !== lantern.group && object !== cup) object = object.parent;
-      return object === fire.group ? "fire" : object === lantern.group ? "lantern" : object===cup?"coffee":null;
+      while (object && object !== fire.group && object !== lantern.group && object !== trunk.group && object !== cup) object = object.parent;
+      return object === fire.group ? "fire" : object === lantern.group ? "lantern" : object===trunk.group?"trunk":object===cup?"coffee":null;
     }
   };
 }

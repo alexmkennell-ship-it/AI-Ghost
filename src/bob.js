@@ -3,16 +3,18 @@ import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import storyManifest from "./stories.js";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.2.0";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.1.0";
+import { createStage } from "./scene.js?v=1.2.0";
 import { loadCampsite } from "./campsite.js";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback } from "./voice.js?v=iphone-speaker-1";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory } from "./voice.js?v=1.2.0";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=pose-polish-1";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.2.0";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=chair-entry-1";
+import {createStudio} from "./studio.js?v=1.2.0";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.2.0";
+import {createWardrobe} from "./wardrobe.js?v=1.2.0";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -67,6 +69,10 @@ let lastInteraction = performance.now();
 let lastSkit = 0, lastShift = 0, lastStory = 0;
 let linesQueued = 0;
 let projection = false, activity = null, controlsTimer = 0;
+let currentSpirit="bob",wardrobe=null,possession=null,pendingSpirit=null,autoSpirit=true;
+let nextPossession=Infinity;
+const pickArrival=createArrivalPicker();
+try{autoSpirit=localStorage.getItem("bob-auto-spirit")!=="off";}catch{}
 let studioData;try{studioData=readStudio(localStorage);}catch{studioData=defaultStudio();}
 let studio=null,studioActive=false,studioPreview=null,poseDraft=null;
 const interactionDefaults={home:{x:0,z:0,yaw:0},lantern:{x:.72,z:-1.12,yaw:null}};
@@ -123,7 +129,7 @@ const projectionBtn = $("projection-toggle");
 if(new URLSearchParams(location.search).has("projection"))setCloudAllowed(false);
 
 
-const STATUS = { wandering: "Wanderin'", loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'", activity: "Explorin'" };
+const STATUS = { wandering: "Wanderin'", loading: "Loadin'", idle: "Restin'", listening: "Listenin'", thinking: "Thinkin'", talking: "Talkin'", asleep: "Sleepin'", possession:"Changin’ spirits", activity: "Explorin'" };
 function setState(s) {
   state = s;
   const shown = s === "idle" && ears?.on ? "listening" : s;
@@ -251,6 +257,7 @@ async function loadProjectionRig(){
   model=container;home.copy(container.position);model.userData.rim=rim;
   mixer=new THREE.AnimationMixer(model);stage.scene.add(model);stage.fit(1.8);
   gltf.animations.forEach(a=>clips.set(a.name,a));
+  wardrobe=createWardrobe(container,head);
   modernRig=true;rigInfo="Blender refit • "+boneList.length+" bones";sizeInfo="1.8m normalized";
   setBase(IDLE,0);
 }
@@ -525,7 +532,7 @@ function caption(text) {
   clearTimeout(captionTimer);
   ui.line.innerHTML = "";
   const b = document.createElement("b");
-  b.textContent = "Bob";
+  b.textContent = SPIRITS[currentSpirit].short;
   ui.line.append(b, document.createTextNode(text));
   ui.line.classList.add("show");
 }
@@ -545,14 +552,14 @@ async function say(text, { cloud = false } = {}) {
     if (sitting) { sitting = false; walk.zTarget = 0; }
     setState("talking");
     caption(text);
-    const mood = moodFor(text);
+    const mood = currentSpirit==="bob"?moodFor(text):SPIRITS[currentSpirit].gesture;
     setBase("Talking", 0.4);
     if (mood) gesture(mood);
     clearInterval(gestureLoop);
     if (text.split(/\s+/).length > 14) {
       gestureLoop = setInterval(() => { if (state === "talking" && current === mixer.clipAction(clips.get(base))) gesture("Shrugging"); }, 4200);
     }
-  }, { cloud }).then(() => {
+  }, { cloud,spirit:currentSpirit }).then(() => {
     if (--linesQueued > 0) return;
     clearInterval(gestureLoop);
     hideCaption();
@@ -592,9 +599,12 @@ async function sayOriginal(take){
 async function hear(text, typed = false, explicit = false) {
   text = text.trim();
   // Projection cannot issue paid requests; normal voice requires Bob's wake word.
-  if (!text || !mayUseCloud({projection, typed, text, explicit})) return;
+  const namedSpirit=currentSpirit!=="bob"&&new RegExp("^\\s*(?:(?:hey|hi|hello)\\s+)?"+SPIRITS[currentSpirit].short.replace(".", "\\.?")+"\\b","i").test(text);
+  if (!text || possession || !mayUseCloud({projection, typed, text, explicit:explicit||namedSpirit})) return;
+  const requestedSpirit=spiritRequest(text,currentSpirit);
+  if(requestedSpirit){requestPossession(requestedSpirit);return;}
   if (activity) stopWorldActivity();
-  if (!typed && !explicit && !addressedSpeech(text)) return;
+  if (!typed && !explicit && !namedSpirit && !addressedSpeech(text)) return;
   lastInteraction = performance.now();
   ui.you.textContent = `“${text}”`;
   ui.you.classList.add("show");
@@ -612,12 +622,14 @@ async function hear(text, typed = false, explicit = false) {
     if (/^(hey|hi|wake up),? bob[.!?]*$/.test(t)) return;
   }
   if (/\b(go to sleep|take a nap|nap time|bed ?time|goodnight|good night)\b/.test(t)) return sleep();
-  if (/^hey,? bob[.!?]*$/.test(t)) {
+  if (currentSpirit==="bob"&&/^hey,? bob[.!?]*$/.test(t)) {
     gesture("Silly Dancing");
     return say("Yee-haw! You hollered, partner?");
   }
 
-  const saved=findSavedPhrase(text);
+  const matched=findSavedPhrase(text);
+  if(currentSpirit!=="bob"&&matched?.id==="name")return say(pickArrival(currentSpirit));
+  const saved=currentSpirit==="bob"?matched:null;
   if(saved){
     rememberLocalTurn(text,saved.text);
     return sayOriginal(pickVoice(saved.id));
@@ -628,7 +640,7 @@ async function hear(text, typed = false, explicit = false) {
   const filler = setTimeout(() => say(FILLERS[(Math.random() * FILLERS.length) | 0]), 1400);
   let reply;
   try {
-    reply = await ask(text);
+    reply = await ask(text,currentSpirit);
   } catch (e) {
     console.warn("Chat failed:", e);
     reply = /quota|credit|billing/i.test(e.message)
@@ -684,6 +696,7 @@ async function walkTo(x) {
 
 function wander() {
   if (wandering) return wandering;
+  if (possession) return;
   if (sitting) return; // he'll go for a stroll another time
   lastWander = performance.now();
   recalled = false;
@@ -712,7 +725,7 @@ function wander() {
 
 function beginRoute(path){
   walk.route=path.map(p=>[...p]);walk.active=walk.route.length>0;
-  if(walk.active){[walk.target,walk.zTarget]=walk.route[0];facePoint(new THREE.Vector3(walk.target,0,walk.zTarget));setBase("Walking",.35);current?.setEffectiveTimeScale(1);}
+  if(walk.active){[walk.target,walk.zTarget]=walk.route[0];facePoint(new THREE.Vector3(walk.target,0,walk.zTarget));setBase("Walking",.35);current?.setEffectiveTimeScale(SPIRITS[currentSpirit].gait);}
 }
 function updateWalk(dt) {
   if (!model) return;
@@ -721,8 +734,8 @@ function updateWalk(dt) {
     if(len>.001)faceYaw(Math.atan2(dx,dz));
     // Turn before advancing, rather than sliding sideways between waypoints.
     if(turned()){
-      const k=len?Math.min(1,WALK_SPEED*dt/len):1;walk.x+=dx*k;walk.z+=dz*k;
-      if(len<=WALK_SPEED*dt+.001){
+      const k=len?Math.min(1,WALK_SPEED*SPIRITS[currentSpirit].gait*dt/len):1;walk.x+=dx*k;walk.z+=dz*k;
+      if(len<=WALK_SPEED*SPIRITS[currentSpirit].gait*dt+.001){
         walk.x=next[0];walk.z=next[1];walk.route.shift();
         if(walk.route.length)[walk.target,walk.zTarget]=walk.route[0];
         else{walk.active=false;walk.target=walk.x;walk.zTarget=walk.z;}
@@ -764,14 +777,26 @@ function standUp() {
 
 // ---------- idle life ----------
 function idleTick() {
-  if (!model || studioActive || state !== "idle" || linesQueued > 0 || (ears?.oneShot&&ears.on)) return;
+  if(!model||studioActive||possession||linesQueued>0||(ears?.oneShot&&ears.on))return;
+  const nowMs=performance.now();
+  if(pendingSpirit&&state==="asleep"){setState("idle");setBase(IDLE,1);}
+  if(state!=="idle")return;
+  const due=autoSpirit&&!manual&&nowMs>=nextPossession&&(projection||awake&&nowMs-lastInteraction>=180000);
+  if(wardrobe&&stage.props&&(pendingSpirit||due)){
+    if(sitting){standUp();return;}
+    if(Math.abs(walk.z-walk.zTarget)>.04)return;
+    const target=pendingSpirit??chooseSpirit(currentSpirit);
+    pendingSpirit=null;
+    if(startPossession(target))return;
+    schedulePossession();
+  }
   if (projection) {
     if (sitting) { if (performance.now() > sitUntil) standUp(); return; }
     const rule=director.next(performance.now()/1000,!!stage.props&&!wandering,kind=>{
       const spec=EVENT_RULES[kind];
       if(!stage.props.available(kind)||(kind==="coffee"&&!modernRig))return false;
       if(kind==="custom"&&!Object.values(studioData.poses.custom??{}).some(keys=>keys.length))return false;
-      if(kind==="story"&&(!modernRig||!soundWanted||!recordingReady()))return false;
+      if(kind==="story"&&(currentSpirit!=="bob"||!modernRig||!soundWanted||!recordingReady()))return false;
       return (!spec.stand||(ensure("Walking")&&!!worldPath(kind,[walk.x,walk.z])))&&(!spec.clip||ensure(spec.clip))&&(!spec.gesture||ensure(spec.gesture));
     });
     if (rule) startWorldActivity(rule);
@@ -796,6 +821,10 @@ function idleTick() {
   const canWander = quiet > 40000 && now - lastWander > 75000 && clips.has("Walking");
   if (canWander && Math.random() < 0.04) { wander(); return; }
   if (!awake) return; // no talking before sound is unlocked
+  if(currentSpirit!=="bob"){
+    if(quiet>22000&&now-lastSkit>45000){lastSkit=now;gesture(SPIRITS[currentSpirit].gesture);say(pickArrival(currentSpirit));}
+    return;
+  }
 
   if (quiet > 35000 && now - lastSkit > 70000 + Math.random() * 30000) {
     lastSkit = now;
@@ -1037,17 +1066,17 @@ function applyWorldReach(now){
 }
 function showProjectionControl(){
   document.body.classList.add("controls-visible");clearTimeout(controlsTimer);
-  controlsTimer=setTimeout(()=>document.body.classList.remove("controls-visible"),2300);
+  controlsTimer=setTimeout(()=>{if($("spirits").open&&projection)showProjectionControl();else document.body.classList.remove("controls-visible");},2300);
 }
 function setProjection(on, full=false){
-  if(on && (state==="talking"||state==="thinking"||wandering||linesQueued))return false;
+  if(possession||on && (state==="talking"||state==="thinking"||wandering||linesQueued))return false;
   projection=!!on;setCloudAllowed(!projection);stage.setProjection(projection);
   document.body.classList.toggle("projection",projection);
   projectionBtn.textContent=projection?"Exit projection (Esc)":"Projection mode";
   projectionBtn.hidden=false;audioBtn.hidden=!projection;
   if(projection){
     ears?.set(false);if(sitting)standUp();
-    resetToHome();director.reset(performance.now()/1000);
+    resetToHome();director.reset(performance.now()/1000);schedulePossession();
     ui.gate.classList.add("gone");showProjectionControl();
     if(full && document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});
   }else{
@@ -1063,7 +1092,7 @@ async function enableProjectionSound(){
 }
 projectionBtn.addEventListener("click",()=>{if(setProjection(!projection,true)&&projection)enableProjectionSound();});
 audioBtn.addEventListener("click",()=>{
-  if(soundWanted){soundWanted=false;stopRecording();audioBtn.textContent="Enable sound";}
+  if(soundWanted){soundWanted=false;stopRecording();if(possession)window.speechSynthesis?.cancel();audioBtn.textContent="Enable sound";}
   else enableProjectionSound();
 });
 window.addEventListener("pointermove",()=>{if(projection)showProjectionControl();});
@@ -1072,11 +1101,12 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
   if(!projection||studioActive)return;
   showProjectionControl();
   const kind=stage.hitProp(e);
-  if(kind)director.request(kind);
+  if(kind==="trunk")requestPossession("random");else if(kind)director.request(kind);
 });
 window.bobProjection={
   trigger(kind){if(projection)director.request(kind);},
-  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,story:activity?.story||null,clip:base};}
+  summon:requestPossession,
+  snapshot(){return {active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,story:activity?.story||null,clip:base};}
 };
 
 // ---------- animation studio ----------
@@ -1107,7 +1137,7 @@ function sampleStudio(kind,time){
   if(kind!=="coffee")stage.props?.resetCup();
 }
 function openStudio(){
-  if(studioActive||!modernRig||!stage.props)return;
+  if(studioActive||possession||!modernRig||!stage.props)return;
   beforeStudioProjection=projection;
   if(!projection&&!setProjection(true,false))return;
   if(state==="talking"||state==="thinking"||wandering||linesQueued)return;
@@ -1161,6 +1191,112 @@ function spreadArms() {
   }
 }
 
+// ---------- stage possessions ----------
+// The wardrobe swap may happen only after the entire character envelope
+// leaves the camera frustum. Routes include the trunk and existing furniture.
+function schedulePossession(){nextPossession=performance.now()+(demo?12000:180000*(.7+Math.random()*.7));}
+const spiritNote=msg=>{$("spirit-note").textContent=msg;};
+$("spirit-auto").checked=autoSpirit;
+$("spirit-auto").addEventListener("change",e=>{autoSpirit=e.target.checked;try{localStorage.setItem("bob-auto-spirit",autoSpirit?"on":"off");}catch{}schedulePossession();});
+$("spirit-summon").addEventListener("click",()=>requestPossession($("spirit-select").value));
+$("spirits").addEventListener("toggle",()=>{if(projection)showProjectionControl();});
+function requestPossession(id="random"){
+  if(!wardrobe||!stage.props||studioActive)return false;
+  if(id==="random")id=chooseSpirit(currentSpirit);
+  if(!validSpirit(id)||id===currentSpirit||possession)return false;
+  pendingSpirit=id;spiritNote("Preparing "+SPIRITS[id].short+"…");$("spirits").open=false;
+  return true;
+}
+function startPossession(id){
+  if(!validSpirit(id)||id===currentSpirit||activity||wandering||!wardrobe)return false;
+  const trunk=stage.props.layout().trunk,boxes=stage.props.obstacles(),yaw=THREE.MathUtils.degToRad(trunk.yaw);
+  const front=[Math.sin(yaw),Math.cos(yaw)],trunkBox=boxes.find(b=>b.id==="trunk");
+  let distance=.60;
+  let entry=[trunk.x+front[0]*distance,trunk.z+front[1]*distance];
+  // For rotated trunks, clear the conservative navigation box without stepping
+  // through the lid. Keep the stance as close to the front edge as safe.
+  while(trunkBox&&inside(entry,trunkBox)&&distance<1.2){distance+=.035;entry=[trunk.x+front[0]*distance,trunk.z+front[1]*distance];}
+  const approach=planRoute([walk.x,walk.z],entry,boxes);
+  if(!approach){spiritNote("The trunk approach is blocked. Move it in Animation Studio.");return false;}
+  const homePoint=pointArray(interactionPoint("home"));
+  // Confirm there is unobstructed access back home before committing.
+  if(!planRoute(entry,homePoint,boxes)){spiritNote("No clear return path.");return false;}
+  possession={target:id,phase:"shudder",started:performance.now()/1000,elapsed:0,approach,entry,side:trunk.x>=0?1:-1,homePoint,boxes};
+  setState("possession");setBase("Annoyed Head Shake",.35);stage.setWardrobeScene(trunk.x);
+  ears?.pause(true);$("spirit-summon").disabled=true;projectionBtn.disabled=true;studioBtn.disabled=true;ui.text.disabled=true;ui.send.disabled=true;ui.mic.disabled=true;
+  $("spirits").open=false;spiritNote("Changing clothes…");
+  return true;
+}
+function finishPossession(ok=true){
+  stage.props?.openTrunk(false);stage.setWardrobeScene(null);
+  possession=null;walk.route=[];walk.active=false;walk.target=walk.x;walk.zTarget=walk.z;
+  setState("idle");setBase(IDLE,.45);lastInteraction=performance.now();schedulePossession();director.defer(performance.now()/1000);
+  $("spirit-summon").disabled=false;projectionBtn.disabled=false;studioBtn.disabled=false;ui.text.disabled=false;ui.send.disabled=false;ui.mic.disabled=!ears;
+  ears?.pause(false);spiritNote(ok?"":"The costume route is blocked.");
+}
+function phase(q,name){q.phase=name;q.elapsed=0;}
+function routeExit(q){
+  const point=stage.exitPoint(q.entry[1],q.side);
+  if(!point)return false;
+  const path=planRoute([walk.x,walk.z],point,q.boxes),back=planRoute(point,q.homePoint,q.boxes);
+  if(!path||!back)return false;
+  q.exit=point;q.returnPath=back;beginRoute(path);phase(q,"exit");return true;
+}
+function tickPossession(now,dt){
+  if(!possession)return;
+  const q=possession;q.elapsed+=dt;
+  if(q.phase==="shudder"&&q.elapsed>1.25){beginRoute(q.approach);phase(q,"to-trunk");}
+  else if(q.phase==="to-trunk"&&!walk.active){
+    facePoint(stage.props.trunkContents());setBase(IDLE,.3);phase(q,"face-trunk");
+  }else if(q.phase==="face-trunk"&&turned()){
+    phase(q,"rummage");
+  }else if(q.phase==="rummage"){
+    if(q.elapsed>.55&&q.elapsed<2.9)stage.props.openTrunk(true);
+    if(q.elapsed>=2.9)stage.props.openTrunk(false);
+    if(q.elapsed>=3.5&&!routeExit(q))finishPossession(false);
+  }else if(q.phase==="exit"&&!walk.active){
+    // Never hide or swap the outfit while any part of Bob is in view, even if
+    // the phone rotates during the walk. Walk farther if framing changed.
+    if(!stage.isOffstage(walk.x,walk.z,q.side)){if(!routeExit(q))finishPossession(false);return;}
+    setBase(IDLE,.45);phase(q,"changing");
+  }else if(q.phase==="changing"){
+    if(!stage.isOffstage(walk.x,walk.z,q.side)){if(!routeExit(q))finishPossession(false);return;}
+    if(q.elapsed>=1.65){
+      wardrobe.set(q.target);currentSpirit=q.target;clearVoiceHistory();
+      $("spirit-active").textContent=SPIRITS[currentSpirit].short;
+      beginRoute(q.returnPath);phase(q,"return");
+    }
+  }else if(q.phase==="return"&&!walk.active){
+    faceYaw(pointYaw("home",interactionPoint("home")));setBase(IDLE,.4);phase(q,"entrance");
+  }else if(q.phase==="entrance"&&turned()){
+    phase(q,"arrival");setBase(IDLE,.4);gesture(SPIRITS[currentSpirit].gesture);
+    if((projection&&soundWanted)||(!projection&&awake)){
+      say(pickArrival(currentSpirit),{cloud:false}).finally(()=>{if(possession===q)finishPossession();});
+    }else if(!projection)caption(SPIRITS[currentSpirit].name+" has arrived.");
+  }else if(q.phase==="arrival"&&!((projection&&soundWanted)||(!projection&&awake))&&q.elapsed>=2){
+    finishPossession();
+  }
+}
+function applyTrunkReach(now){
+  const q=possession;if(q?.phase!=="rummage")return;
+  const u=q.elapsed,weight=THREE.MathUtils.clamp(Math.min(u*2,(3.5-u)*2),0,1)*.85;
+  // Bend from the waist over the open trunk; keep feet planted and restore
+  // the additive rotations before the next mixer update.
+  const lean=THREE.MathUtils.clamp(Math.min(u*2,(3.5-u)*2),0,1);
+  const axis=new THREE.Vector3(1,0,0).applyQuaternion(model.quaternion);
+  for(const [joint,angle] of [["Spine",.48],["Spine1",.34],["Spine2",.12]]){
+    const bone=cachedJoint(joint);if(!bone?.parent)continue;
+    overlay.set(bone,bone.quaternion.clone());
+    const localAxis=axis.clone().applyQuaternion(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(localAxis,angle*lean));
+    model.updateMatrixWorld(true);
+  }
+  const target=u<.85||u>2.85?stage.props.trunkHandle():stage.props.trunkContents();
+  target.y+=u<.85?.10:.07+Math.sin(now*5)*.04;
+  reachHand("Right",target,weight);
+  if(u>.85&&u<2.85){const other=target.clone().add(new THREE.Vector3(-.15,.02,.03));reachHand("Left",other,weight*.8);}
+}
+
 // ---------- frame loop ----------
 const look = new THREE.Euler();
 const lookQ = new THREE.Quaternion();
@@ -1179,7 +1315,7 @@ function frame() {
     const zoom=(studioPreview.mapMode?Math.max(6,v.zoom):v.zoom)*(portrait?Math.max(1.2,.72/stage.camera.aspect):1);
     stage.setStudio({...v,x:focus.x,z:focus.z,zoom,offset:portrait?0:zoom*.16,vertical:portrait?-zoom*.19:0});
   }else{
-    mixer?.update(dt);updateWalk(dt);tickWorldActivity(now,dt);syncModelTransform();
+    mixer?.update(dt);updateWalk(dt);tickPossession(now,dt);tickWorldActivity(now,dt);syncModelTransform();
   }
   pendingCup=null;
 
@@ -1195,6 +1331,7 @@ function frame() {
         tp=THREE.MathUtils.clamp(-Math.atan2(d.y,Math.hypot(d.x,d.z)),-.48,.48);
       }
     }
+    if(possession?.phase==="rummage"){ty=0;tp=.28;}
     // Look up while the mug reaches his mouth instead of staring at the crate.
     if(activity?.kind==="coffee"&&activity.phase==="inspect"){
       const sip=coffeeSip(studioActive?studioPreview.time:now-activity.reachStart);
@@ -1209,6 +1346,7 @@ function frame() {
   const pose=model?currentPose(now):{};
   if(model)applyPose(pose,true);
   applyWorldReach(now);
+  applyTrunkReach(now);
   if(jaw&&jawClosed){
     const speaking=state==="talking"||recordingSpeaking();
     const target=speaking?Math.min(1,Math.max(0,(energy-.025)*1.55)):0;
@@ -1223,13 +1361,13 @@ function frame() {
 // ---------- UI ----------
 ui.wake.addEventListener("click", async () => {
   try { await unlockAudio(); } catch (e) { console.warn("Audio unlock failed", e); }
-  awake = true;
+  awake = true;schedulePossession();
   ui.gate.classList.add("gone");
   document.body.classList.add("awake");
   lastInteraction = performance.now();
 
   ears = createEars({
-    onHeard: (txt,{explicit=false}={}) => { if (state !== "talking" && state !== "thinking" && !linesQueued) hear(txt,false,explicit); },
+    onHeard: (txt,{explicit=false}={}) => { if (!possession && state !== "talking" && state !== "thinking" && !linesQueued) hear(txt,false,explicit); },
     onState: (on, why) => {
       ui.mic.classList.toggle("on", on);
       if (why === "blocked") ui.mic.title = "Mic is blocked. Allow it in your browser settings.";
@@ -1244,13 +1382,13 @@ ui.wake.addEventListener("click", async () => {
 
   if (state === "idle") {
     gesture("Waving");
-    await sayOriginal(pickVoice("name"));
+    if(currentSpirit==="bob")await sayOriginal(pickVoice("name"));else await say(pickArrival(currentSpirit));
   }
   if(ears&&!ears.oneShot&&!projection)ears.set(true);
 });
 
 ui.mic.addEventListener("click", () => {
-  if(!ears||projection)return;
+  if(!ears||projection||possession)return;
   if(ears.on)ears.set(false);
   else if(state!=="talking"&&state!=="thinking"&&!linesQueued)ears.set(true);
 });
@@ -1259,7 +1397,7 @@ ui.form.addEventListener("submit", (e) => {
   e.preventDefault();
   const v = ui.text.value;
   ui.text.value = "";
-  if (state === "thinking" || state === "talking" || linesQueued) return;
+  if (possession||state === "thinking" || state === "talking" || linesQueued) return;
   hear(v, true);
 });
 
@@ -1281,9 +1419,18 @@ async function boot() {
     frame();
     ui.loadMsg.textContent = "Diggin' him up…";
     const camp=stage.props?loadCampsite().then(pack=>stage.props.installCampsite(pack)).catch(e=>{console.warn("Campsite asset pack unavailable; using built-in props",e);return false;}):Promise.resolve(false);
+    const extras=stage.props?.installExtras();
     await loadRig();
     await camp;
+    await extras;
     stage.props?.applyLayout(studioData.layout);
+    // Preserve pre-wardrobe custom layouts: if their existing home marker
+    // happens to occupy the new default trunk, shift only the new prop.
+    if(stage.props&&!studioData.layout.trunk){
+      const house=pointArray(interactionPoint("home"));
+      const conflict=stage.props.obstacles().find(b=>b.id==="trunk"&&inside(house,b));
+      if(conflict){const tr=stage.props.layout().trunk;stage.props.applyLayout({...studioData.layout,trunk:{...tr,x:tr.x+(tr.x>=house[0]?1.5:-1.5)}});}
+    }
     const issue=validateWorld();
     if(issue){
       if(issue.startsWith("Home is inside")){console.warn("Saved home is blocked; using default map for safety.");studioData={...studioData,marks:{},layout:{}};stage.props?.applyLayout({});}
@@ -1294,10 +1441,12 @@ async function boot() {
     ui.loading.hidden = true;
     ui.ready.hidden = false;
     projectionBtn.hidden=false;studioBtn.hidden=!modernRig||!stage.props;
+    $("spirits").hidden=!wardrobe||!stage.props;schedulePossession();
     loadRest();
     const params=new URLSearchParams(location.search);
     if(params.has("projection")){setProjection(true,false);const requested=params.get("activity");if(Object.hasOwn(EVENT_RULES,requested))director.request(requested);}
     if(params.has("studio"))openStudio();
+    if(validSpirit(params.get("spirit"))&&params.get("spirit")!=="bob"&&projection)requestPossession(params.get("spirit"));
   } catch (e) {
     fail(e);
   }

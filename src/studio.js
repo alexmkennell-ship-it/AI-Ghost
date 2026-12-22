@@ -1,6 +1,6 @@
-import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=pose-polish-1";
+import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=1.2.0";
 
-const titles={idle:"Standing idle",fire:"Warm hands / bench",coffee:"Drink coffee / chair",lantern:"Relight lantern",nap:"Nap",story:"Tell a story",thunder:"Thunder reaction",wildlife:"Wildlife reaction",tumbleweed:"Tumbleweed reaction",quiet:"Stretch",custom:"Custom idle (your animation)",home:"Home position",bench:"Fire bench",chair:"Rocking chair",crate:"Coffee crate",bale:"Hay bale",bedroll:"Bedroll",saddle:"Saddle rack"};
+const titles={idle:"Standing idle",fire:"Warm hands / bench",coffee:"Drink coffee / chair",lantern:"Relight lantern",nap:"Nap",story:"Tell a story",thunder:"Thunder reaction",wildlife:"Wildlife reaction",tumbleweed:"Tumbleweed reaction",quiet:"Stretch",custom:"Custom idle (your animation)",home:"Home position",bench:"Fire bench",chair:"Rocking chair",crate:"Coffee crate",bale:"Hay bale",bedroll:"Bedroll",saddle:"Saddle rack",trunk:"Wardrobe trunk"};
 const label=id=>titles[id]??id.replace(/([a-z])([A-Z])/g,"$1 $2");
 const round=n=>Math.round(n*100)/100;
 export function createStudio(api){
@@ -103,7 +103,7 @@ export function createStudio(api){
     const nav=api.path(routeKind),home=api.mark("home");
     if(nav){ctx.strokeStyle="#6ebfff";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(...project(home.x,home.z));for(const a of nav.path)ctx.lineTo(...project(...a));ctx.stroke();if(nav.near){ctx.setLineDash([7,4]);ctx.beginPath();ctx.moveTo(...project(...nav.entry));ctx.lineTo(...project(...nav.near));ctx.stroke();}
     ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(...project(...(nav.near??nav.entry)));ctx.lineTo(...project(...nav.end));ctx.stroke();ctx.setLineDash([]);}
-    const names={fire:"Fire",bench:"Bench",chair:"Chair",crate:"Crate",lantern:"Lantern",bale:"Bale",bedroll:"Bedroll",saddle:"Saddle"};
+    const names={fire:"Fire",bench:"Bench",chair:"Chair",crate:"Crate",lantern:"Lantern",bale:"Bale",bedroll:"Bedroll",saddle:"Saddle",trunk:"Trunk"};
     ctx.font="20px system-ui";
     for(const [id,v] of Object.entries(api.layout())){const [x,y]=project(v.x,v.z);ctx.fillStyle=group==="layout"&&key===id?"#ffd389":"#b88d60";ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.fillStyle="#dfc2a4";ctx.fillText(names[id],x+10,y-10);}
     for(const id of MARKS){const v=api.mark(id),[x,y]=project(v.x,v.z);const selected=group==="mark"&&key===id;ctx.strokeStyle=selected?"#fff":"#8fffd1";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,selected?10:9,0,Math.PI*2);ctx.stroke();if(selected||id==="home"){ctx.fillStyle="#8fffd1";ctx.fillText(id,x+11,y+22);}}

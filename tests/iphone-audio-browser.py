@@ -2,7 +2,7 @@
 This verifies our routing requests and real WebAudio jaw, not iPhone hardware.
 All requests to cloud APIs are blocked.
 """
-import os,time,subprocess
+import os,time,subprocess,json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 repo=Path(__file__).resolve().parents[1];base='http://127.0.0.1:4201/'
@@ -38,8 +38,9 @@ try:
   page.goto(base+'?low&manual=1',wait_until='domcontentloaded',timeout=30000)
   page.wait_for_function("window.bobBooted",timeout=120000)
   assert 'Tap the microphone' in page.locator('#wake-hint').inner_text()
-  assert page.locator('#gate-version').inner_text()=='v1.1.0'
-  assert page.locator('#app-version').inner_text()=='v1.1.0'
+  version='v'+json.loads((repo/'package.json').read_text())['version']
+  assert page.locator('#gate-version').inner_text()==version
+  assert page.locator('#app-version').inner_text()==version
   lights=page.evaluate("window.bobProjection.snapshot().ghostLighting")
   assert lights=={'spirit':.5,'ring':.35,'pool':.16,'rim':.18},lights
   page.locator('#wake').click()

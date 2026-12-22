@@ -56,3 +56,10 @@ syllable-by-syllable flashes; they now use steady idle values. The audio meter
 still drives the independent jaw and subtle head motion. The campfire, lantern
 and explicit weather events are unchanged. Camera framing no longer responds to
 the voice meter. The package version and cache-busted release script URLs agree.
+
+### v1.2.0 — possession wardrobe and wildlife
+Use **Spirits** to summon Captain Mercer, Dr. Ashcroft, Miss Addie, or Silas Vane, or bring Bob back. Automatic visitors can be turned off in that menu. Bob walks to the wardrobe trunk, opens it, rummages, walks off-screen, changes costume entirely outside the camera envelope, and returns. The trunk can be mapped in Animation Studio. If a saved layout blocks a safe route, the possession is skipped. The character voices and personality accents are locally interpreted from the legacy spirit profiles; no new paid speech is generated for an idle possession. Local voice availability varies by device. Deliberate chat still uses the existing worker and its voice capabilities have not been retested against live paid services.
+
+The cabin and saddled horse are background scenery. The chicken uses its original walk and peck animation during alternating wildlife events. The horse is parked in its first animation pose for now rather than playing a moving gait on the spot. All three GLBs are checksum-verified, same-origin assets with no runtime Sketchfab or AI dependency. Optional asset errors fall back to the existing campsite and desert animal. See [asset credits and terms](ASSET_CREDITS.md), including the chicken's noncommercial-only license.
+
+Run `BOB_CHROMIUM=/path/to/chromium python tests/possession_browser.py` and `BOB_CHROMIUM=/path/to/chromium python tests/extras_browser.py` for the wardrobe and wildlife smoke tests. `?projection=1&manual=1&spirit=mercer` starts a wardrobe demo, and `?projection=1&manual=1&activity=wildlife` starts a chicken demo.

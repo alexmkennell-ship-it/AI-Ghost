@@ -4,7 +4,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { addProps } from "./props.js?v=camp-props-2";
+import { addProps } from "./props.js?v=1.2.0";
 
 const GHOST = new THREE.Color(0x9dffd8);
 
@@ -110,7 +110,7 @@ export function createStage() {
   const dust = dustMotes();
   scene.add(dust);
   const props = /[?&]noprops/.test(location.search) ? null : addProps(scene);
-  let projection = false, studioView=null;
+  let projection = false, studioView=null, wardrobeScene=null;
 
   // ---------- post ----------
   const composer = new EffectComposer(renderer);
@@ -134,6 +134,7 @@ export function createStage() {
     const vfov = THREE.MathUtils.degToRad(camera.fov);
     frame.dist = (height * (portrait ? 1.69 : 1.3) * (projection ? 1.22 : 1)) / 2 / Math.tan(vfov / 2);
     if(projection&&portrait)frame.dist=Math.max(frame.dist,4.65/(2*Math.tan(vfov/2)*camera.aspect)-.6);
+    if(wardrobeScene!==null)frame.dist=Math.max(frame.dist,(Math.abs(wardrobeScene)+.75)/(Math.tan(vfov/2)*camera.aspect));
   }
 
   function onResize() {
@@ -152,8 +153,8 @@ export function createStage() {
     // Keep the framing steady; voice loudness belongs to the jaw, not the camera.
     const d = frame.dist;
     camPos.set(
-      projection ? 0 : Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
-      frame.look.y + 0.15 - (projection?0:pointer.y * 0.15) + (projection?0:Math.sin(t * 0.21) * 0.04),
+      (projection||wardrobeScene!==null) ? 0 : Math.sin(t * 0.13) * 0.18 + pointer.x * 0.35,
+      frame.look.y + 0.15 - ((projection||wardrobeScene!==null)?0:pointer.y * 0.15) + ((projection||wardrobeScene!==null)?0:Math.sin(t * 0.21) * 0.04),
       d
     );
     if(studioView){
@@ -183,6 +184,23 @@ export function createStage() {
   return { THREE, scene, camera, renderer, fit, update, pointer, GHOST, props, hitProp,
     ghostLighting(){return {spirit:spirit.intensity,ring:ring.material.opacity,pool:pool.material.opacity};},
     setStudio(view){studioView=view;},
+    setWardrobeScene(x){wardrobeScene=x;fit(frame.height);},
+    // Conservative character envelope, including the larger stage hats.
+    isOffstage(x,z,side=1){
+      camera.updateMatrixWorld(true);
+      for(const dx of [-.68,.68])for(const y of [0,2.25])for(const dz of [-.55,.55]){
+        const p=new THREE.Vector3(x+dx,y,z+dz).project(camera);
+        if(side*p.x<1.07)return false;
+      }
+      return true;
+    },
+    exitPoint(z,side=1){
+      // Use both the current camera and the target framing so a slower zoom
+      // cannot put a wardrobe swap back on screen.
+      const limit=frame.dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect+2;
+      for(let x=Math.max(4,limit);x<=Math.max(25,limit+8);x+=.5)if(this.isOffstage(x*side,z,side))return [x*side,z];
+      return null;
+    },
     setProjection(on) { projection=on; props?.setProjection(on); ring.visible=!on; pool.visible=!on; fit(frame.height); }
   };
 }

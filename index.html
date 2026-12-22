@@ -102,6 +102,19 @@
       .brand h1{font-size:24px}.brand p{font-size:10px}
       .captions{bottom:calc(100px + env(safe-area-inset-bottom))}
     }
+    #spirits{position:fixed;top:calc(max(22px,env(safe-area-inset-top)) + 48px);right:22px;z-index:13;font-size:13px;width:min(220px,calc(100vw - 32px));text-align:right}
+    #spirits summary{cursor:pointer;display:inline-block;list-style:none;padding:10px 14px;border-radius:14px;background:#181616e8;border:1px solid var(--line)}
+    #spirits summary::-webkit-details-marker{display:none}
+    #spirits summary::after{content:" +";color:var(--ghost)}
+    #spirits[open] summary::after{content:" −"}
+    #spirits .spirit-panel{margin-top:6px;padding:12px;display:grid;gap:8px;text-align:left;background:#14171af5;border:1px solid var(--line);border-radius:14px}
+    #spirits select,#spirits button{padding:9px;border:1px solid var(--line);border-radius:8px;background:#252a2d;color:var(--bone);font:inherit;width:100%}
+    #spirits button:disabled{opacity:.5;cursor:not-allowed}
+    #spirits label{display:flex;align-items:center;gap:8px;font-size:12px}
+    #spirits input{accent-color:var(--ghost)}
+    #spirit-note{font-size:11px;color:#bfc9c5;min-height:14px}
+    body.projection:not(.controls-visible) #spirits,body.studio-open #spirits{display:none!important}
+    body:not(.awake):not(.projection) #spirits{display:none}
     #gear{position:fixed;top:calc(max(22px,env(safe-area-inset-top)) + 46px);right:22px;z-index:6;font-size:14px}
     #gear summary{cursor:pointer;list-style:none;color:var(--bone);margin-left:auto;width:fit-content;
       padding:11px 16px;border-radius:24px;border:1px solid #aa896580;background:#181616db;letter-spacing:.05em}
@@ -126,13 +139,17 @@
   <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.1.0</span></header>
-  <span class="version" id="projection-version">v1.1.0</span>
+  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.2.0</span></header>
+  <span class="version" id="projection-version">v1.2.0</span>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
   <button id="studio-toggle" hidden>Animation Studio</button>
   <button id="projection-audio" hidden>Enable sound</button>
   <button id="projection-toggle" hidden title="Offline projection mode">Projection mode</button>
+  <details id="spirits" hidden><summary>Spirits · <span id="spirit-active">Bob</span></summary>
+    <div class="spirit-panel"><label for="spirit-select">Summon a character</label>
+      <select id="spirit-select"><option value="random">Random visitor</option><option value="mercer">Captain Mercer</option><option value="ashcroft">Dr. Ashcroft</option><option value="addie">Miss Addie</option><option value="silas">Silas Vane</option><option value="bob">Bring Bob back</option></select>
+      <button id="spirit-summon">Summon</button><label><input id="spirit-auto" type="checkbox" checked> Random possessions when idle</label><output id="spirit-note" aria-live="polite"></output><a href="https://github.com/alexmkennell-ship-it/AI-Ghost/blob/main/ASSET_CREDITS.md" target="_blank" rel="noopener" style="color:var(--bone);font-size:11px">Campsite asset credits</a></div></details>
   <details id="gear" hidden><summary>Outfit</summary><fieldset aria-label="Bob’s accessories"></fieldset></details>
   <div class="captions">
     <div class="you" id="you"></div>
@@ -152,7 +169,7 @@
   <div class="gate" id="gate">
     <div>
       <h2>Bob</h2>
-      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.1.0</span></div>
+      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.2.0</span></div>
       <div id="loading">
         <div class="bar"><div id="bar"></div></div>
         <div class="msg" id="loadMsg">Diggin' him up…</div>
@@ -189,6 +206,6 @@
       if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
-  <script type="module" src="./src/main.js?v=1.1.0" onerror="bobFail('Could not load ./src/main.js')"></script>
+  <script type="module" src="./src/main.js?v=1.2.0" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>

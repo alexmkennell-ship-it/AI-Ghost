@@ -2,6 +2,7 @@
 // Bob application. Hardware-only limitations were updated for the 3D rig.
 // All values here are public fictional character settings, not Pi credentials.
 import recordings from "./voice-recordings.js";
+import {SPIRITS,spiritPrompt} from "./spirits.js?v=1.2.0";
 
 export const ORIGINAL_VOICE=Object.freeze({
   voice:"cedar", pitch:0, speed:1, volume:.10, loudness:true,
@@ -41,13 +42,15 @@ export function createVoicePicker(rng=Math.random){
     return {...take,id:phrase.id,text:phrase.text,voice:phrase.voice};
   };
 }
-export function cloudChatPayload(prompt,history){
+export function cloudChatPayload(prompt,history,spirit="bob"){
   // Keep the existing proxy contract and send the persona only once, so
   // older proxies that ignore optional system fields still receive it.
-  return {prompt:BOB_CHARACTER+"\n\nVisitor's message: "+prompt,
+  return {prompt:(spiritPrompt(spirit)??BOB_CHARACTER)+"\n\nVisitor's message: "+prompt,
     history:history.slice(-8)};
 }
-export function voiceRequest(text,onCompatible=false){
+export function voiceRequest(text,onCompatible=false,spirit="bob"){
+  const p=SPIRITS[spirit];
+  if(spirit!=="bob"&&p)return {text,voice:p.voice,speed:p.speed,pitch:p.pitch,instructions:p.style};
   return onCompatible?{text,...COMPATIBILITY_VOICE}:{text,voice:ORIGINAL_VOICE.voice,
     speed:ORIGINAL_VOICE.speed,pitch:ORIGINAL_VOICE.pitch,instructions:ORIGINAL_VOICE.style};
 }

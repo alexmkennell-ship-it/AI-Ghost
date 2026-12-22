@@ -1,7 +1,9 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.2.0";
+
+import {SPIRITS} from "./spirits.js?v=1.2.0";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -71,12 +73,13 @@ export function voiceLevel() {
 
 // ---------- chat ----------
 const history = [];
+export function clearVoiceHistory(){history.length=0;}
 export function rememberLocalTurn(prompt,reply){
   history.push({role:"user",content:prompt},{role:"assistant",content:reply});
   if(history.length>24)history.splice(0,history.length-24);
 }
 
-export async function ask(prompt) {
+export async function ask(prompt,spirit="bob") {
   if(!cloudAllowed)throw new Error("Cloud conversation disabled in projection mode");
   history.push({ role: "user", content: prompt });
   const ctl = new AbortController();
@@ -86,7 +89,7 @@ export async function ask(prompt) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // `history` is extra context; the worker can ignore it if it doesn't use it
-      body: JSON.stringify(cloudChatPayload(prompt,history)),
+      body: JSON.stringify(cloudChatPayload(prompt,history,spirit)),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error(`Chat ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -114,11 +117,11 @@ let queue = Promise.resolve();
  * Queue a line for Bob to say. Lines never get dropped; they play in order.
  * onStart(text) fires when this line actually begins.
  */
-export function speak(text, onStart, { cloud = false } = {}) {
+export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
   // Explicit opt-in only. Idle lines never request paid speech.
   cloud=!!cloud && cloudAllowed;
-  const pending = cloud && ctx && text ? fetchTTS(text).catch((e) => e) : null;
-  const run = () => (cloud ? speakNow(text, onStart, pending) : browserVoice(text, onStart, true)).catch((e) => console.warn("speak failed", e));
+  const pending = cloud && ctx && text ? fetchTTS(text,spirit).catch((e) => e) : null;
+  const run = () => (cloud ? speakNow(text, onStart, pending,spirit) : browserVoice(text, onStart, true,spirit)).catch((e) => console.warn("speak failed", e));
   queue = queue.then(run, run);
   return queue;
 }
@@ -127,23 +130,23 @@ export function speak(text, onStart, { cloud = false } = {}) {
 // Keep the existing working proxy. Prefer the original Cedar voice; old
 // proxies may reject it. Only retry a clear unsupported-voice client error,
 // not a timeout, API quota failure, or a successful but malformed reply.
-export async function fetchTTS(text) {
+export async function fetchTTS(text,spirit="bob") {
   if(!cloudAllowed)throw new Error("Cloud speech disabled in projection mode");
   const send=compatible=>fetch(`${WORKER_URL}/tts`,{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify(voiceRequest(text,compatible)),
+    body:JSON.stringify(voiceRequest(text,compatible,spirit)),
   });
   let r=await send(false);
   if(!r.ok&&(r.status===400||r.status===422)){
     const detail=await r.text();
-    if(cloudAllowed&&/voice/i.test(detail)&&/unsupported|invalid|not (?:supported|allowed)|must be one of|allowed values/i.test(detail))r=await send(true);
+    if(spirit==="bob"&&cloudAllowed&&/voice/i.test(detail)&&/unsupported|invalid|not (?:supported|allowed)|must be one of|allowed values/i.test(detail))r=await send(true);
     else throw new Error(`TTS ${r.status}`);
   }
   if(!r.ok)throw new Error(`TTS ${r.status}`);
   return r.arrayBuffer();
 }
 
-async function speakNow(text, onStart, pending) {
+async function speakNow(text, onStart, pending,spirit) {
   if (!text) return;
   let buf = null;
   try {
@@ -153,9 +156,9 @@ async function speakNow(text, onStart, pending) {
     buf = await ctx.decodeAudioData(data);
   } catch (e) {
     console.warn("TTS unavailable, using browser voice:", e.message);
-    return browserVoice(text, onStart, true);
+    return browserVoice(text, onStart, true,spirit);
   }
-  if(!await preparePlayback())return browserVoice(text,onStart,true);
+  if(!await preparePlayback())return browserVoice(text,onStart,true,spirit);
   onStart?.(text);
   await new Promise((resolve) => {
     const src = ctx.createBufferSource();
@@ -166,7 +169,7 @@ async function speakNow(text, onStart, pending) {
   });
 }
 
-function browserVoice(text, onStart, localOnly = true) {
+function browserVoice(text, onStart, localOnly = true,spirit="bob") {
   setAudioSession("playback");
   return new Promise((resolve) => {
     let started = false, finished = false;
@@ -180,11 +183,14 @@ function browserVoice(text, onStart, localOnly = true) {
     if (!("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices().filter(v => !localOnly || v.localService === true);
-    u.voice = voices.find((v) => /en-US/.test(v.lang) && /male|daniel|fred|alex|guy/i.test(v.name)) || voices.find((v) => /^en/.test(v.lang)) || null;
+    const p=SPIRITS[spirit]??SPIRITS.bob;
+    const preferred=voices.filter(v=>v.lang===p.lang);
+    const match=spirit==="addie"?/female|samantha|karen|moira|zira|susan|serena/i:/male|daniel|fred|alex|guy|thomas|oliver/i;
+    u.voice=preferred.find(v=>match.test(v.name))||preferred[0]||voices.find(v=>/^en/.test(v.lang)&&match.test(v.name))||voices.find(v=>/^en/.test(v.lang))||null;
     // Never fall back to an unspecified potentially network-backed voice.
     if (!u.voice || !ctx) { begin(); setTimeout(done, est); return; }
-    u.pitch = 0.55;
-    u.rate = 0.9;
+    u.pitch = p.localPitch;
+    u.rate = p.localRate;
     u.onstart = begin;
     u.onend = done;
     u.onerror = done;
