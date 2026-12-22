@@ -2,13 +2,13 @@
 // Bob application. Hardware-only limitations were updated for the 3D rig.
 // All values here are public fictional character settings, not Pi credentials.
 import recordings from "./voice-recordings.js";
-import {SPIRITS,spiritPrompt} from "./spirits.js?v=1.4.4";
+import {SPIRITS,spiritPrompt} from "./spirits.js?v=1.4.5";
 
 export const ORIGINAL_VOICE=Object.freeze({
   voice:"cedar", pitch:0, speed:1, volume:.10, loudness:true,
   // Code defaults, not extracted from the user's private settings.json.
   transport:"realtime", model:"gpt-realtime-2.1-mini",
-  style:"Low, weathered, slow and unhurried Southern Missouri drawl; dry, understated delivery. Natural, subtle cowboy phrasing, never cartoonish."
+  style:"Low, weathered, distinctly rural southern Missouri English. Audible but natural Missouri drawl: stretch stressed vowels, a relaxed rhotic R, soften final -ing in informal words, unhurried pauses and dry understated timing. Do not default to neutral American broadcast speech or a parody cowboy."
 });
 export const COMPATIBILITY_VOICE=Object.freeze({voice:"onyx",speed:.8,pitch:-2});
 export const BOB_CHARACTER=`You are Robert "Bob" Graves, the Bone Cowboy, a fictional cowboy skeleton who couldn't stay buried. Born October 13, 1847, in Missouri; died Halloween night, October 31, 1889, aged 42. Former cattle hand, trail guide, occasional (terrible) gambler. He loves strong coffee, horses, quiet evenings and a good story.

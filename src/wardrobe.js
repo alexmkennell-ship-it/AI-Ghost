@@ -109,6 +109,7 @@ export function bindFittedGarments(model,gltf,decorate=()=>{}){
    else if(id==="mercer")material.color.multiply(new THREE.Color(0xd1deea));
    else if(id==="silas")material.color.multiply(new THREE.Color(0xc6a9b5));
    material.roughness=.86;material.metalness=0;material.side=THREE.DoubleSide;
+   material.opacity=1;material.transparent=false;material.depthWrite=true;material.alphaTest=0;material.alphaMap=null;
    decorate(material);
    const mesh=new THREE.SkinnedMesh(geometry,material);mesh.name=src.name;mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
    // Bind at the unchanged T-pose. Inverse matrices include the same normalized
@@ -120,37 +121,28 @@ export function bindFittedGarments(model,gltf,decorate=()=>{}){
  for(const [id,g] of Object.entries(variants)){g.name="Fitted_"+id;g.visible=false;model.add(g);}
  return variants;
 }
-function fittedOriginalIndex(m,dress=false){
- const name=m.material.name,original=m.geometry.index;
- // Retain facial, neck and hand bones; occlude covered bones under the coats. Reuse trousers (except under
- // the gown) and plain lower boots, not the Western hat, chaps or gun belt.
+// Work in normalized rig metres, not raw mesh coordinates. Keep the actual
+// exposed forearms, wrists and an opaque lower garment beneath Addie's skirt.
+function fittedOriginalIndex(m,matrix,dress=false){
+ const name=m.material.name,original=m.geometry.index,a=original.array;
  if(/^(Eye sockets|Spectral)/.test(name))return original;
- if(/^Aged ivory/.test(name)){
-   const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;
-   const a=original.array,visible=j=>{
-     let weight=0;for(let k=0;k<4;k++){
+ const pos=m.geometry.attributes.position,p=new THREE.Vector3(),keep=new Uint8Array(pos.count);
+ const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;
+ for(let j=0;j<pos.count;j++){
+   p.fromBufferAttribute(pos,j).applyMatrix4(matrix);
+   if(/^Aged ivory/.test(name)){
+     let weight=0;
+     for(let k=0;k<4;k++){
        const bone=m.skeleton.bones[si.getComponent(j,k)]?.name??"";
-       if(/Head|Jaw|Neck|Hand|Finger|Thumb/.test(bone)||
-          (dress&&(/ForeArm/.test(bone)||(/(?:Left|Right)Arm$/.test(bone)&&Math.abs(m.geometry.attributes.position.getX(j))>.40))))weight+=sw.getComponent(j,k);
+       if(/Head|Jaw|Neck|Hand|Finger|Thumb/.test(bone)
+          ||(/ForeArm/.test(bone)&&(dress||Math.abs(p.x)>.682))
+          ||(dress&&/(?:Left|Right)Arm$/.test(bone)&&Math.abs(p.x)>.325))weight+=sw.getComponent(j,k);
      }
-     return weight>.5;
-   };
-   const out=[];for(let i=0;i<a.length;i+=3)if([a[i],a[i+1],a[i+2]].every(visible))out.push(a[i],a[i+1],a[i+2]);
-   return new THREE.BufferAttribute(new a.constructor(out),1);
+     keep[j]=weight>.5;
+   }else if(/^Indigo/.test(name))keep[j]=p.y<1.045;
+   else if(/^(Antique brass|Burnished leather|Charred leather|Golden saddle|Tobacco leather)/.test(name))keep[j]=p.y<.38;
  }
- if(/^Indigo/.test(name)){
-   if(dress)return new THREE.BufferAttribute(new original.array.constructor(0),1);
-   // The old cowboy trousers reach above the new fitted waistcoat and
-   // used to poke through the hem. Retain the lower trousers, tuck the top.
-   const pos=m.geometry.attributes.position,a=original.array,out=[];
-   for(let i=0;i<a.length;i+=3)if([a[i],a[i+1],a[i+2]].every(j=>pos.getY(j)<1.23))out.push(a[i],a[i+1],a[i+2]);
-   return new THREE.BufferAttribute(new a.constructor(out),1);
- }
- const attr=m.geometry.attributes.position,a=original.array,out=[];
- if(/^(Antique brass|Burnished leather|Charred leather|Golden saddle|Tobacco leather)/.test(name)){
-   for(let i=0;i<a.length;i+=3)
-     if([a[i],a[i+1],a[i+2]].every(j=>attr.getY(j)<.42))out.push(a[i],a[i+1],a[i+2]);
- }
+ const out=[];for(let i=0;i<a.length;i+=3)if(keep[a[i]]&&keep[a[i+1]]&&keep[a[i+2]])out.push(a[i],a[i+1],a[i+2]);
  return new THREE.BufferAttribute(new a.constructor(out),1);
 }
 // Hat geometry was modeled about a seat just above the brow. Bake the
@@ -172,7 +164,7 @@ export function fittedHeadwear(gltf,decorate=()=>{}){
 // Clothing-specific clearance for free-hanging arms. Only used outside
 // reaching/sitting poses; the same rig stays in charge of gestures and hands.
 export function clearHangingSleeves(model,id,remember=()=>{}){
- const clearance={mercer:.225,ashcroft:.215,addie:.285,silas:.225}[id];
+ const clearance={mercer:.255,ashcroft:.245,addie:.31,silas:.25}[id];
  if(!clearance)return;
  model.updateMatrixWorld(true);
  const outwardAxis=new THREE.Vector3(0,0,1).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()));
@@ -185,20 +177,24 @@ export function clearHangingSleeves(model,id,remember=()=>{}){
    if(drop<.24||h.z-u.z>.21||h.z-u.z<-.22)continue;
    const delta=clearance-sign*h.x;
    if(delta<=.008)continue;
-   const angle=Math.min(id==="addie"?.24:.13,Math.atan2(delta,drop));
+   const angle=Math.min(id==="addie"?.28:.18,Math.atan2(delta,drop));
    const axis=outwardAxis.clone().applyQuaternion(upper.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
    remember(upper);
    upper.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis,sign*angle));
    model.updateMatrixWorld(true);
  }
 }
-function tailoredTrousers(m){
+function tailoredTrousers(m,matrix,dress=false){
  if(!/^Indigo/.test(m.material.name))return null;
- const pos=m.geometry.attributes.position.clone();
+ const pos=m.geometry.attributes.position.clone(),inverse=matrix.clone().invert(),p=new THREE.Vector3();
  for(let i=0;i<pos.count;i++){
-  const y=pos.getY(i),blend=THREE.MathUtils.smoothstep(y,.57,1.02);
-  pos.setX(i,pos.getX(i)*(1-.16*blend));
-  pos.setZ(i,.015+(pos.getZ(i)-.015)*(1-.12*blend));
+   p.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+   const blend=THREE.MathUtils.smoothstep(p.y,.44,.86);
+   const center=Math.sign(p.x)*.105;
+   // Slim each leg around its own centre, rather than collapsing both legs inward.
+   p.x=center+(p.x-center)*(1-(dress?.22:.12)*blend);
+   p.z=.01+(p.z-.01)*(1-(dress?.18:.10)*blend);
+   p.applyMatrix4(inverse);pos.setXYZ(i,p.x,p.y,p.z);
  }
  return pos;
 }
@@ -218,7 +214,9 @@ export function createWardrobe(model,head,fittedGLTF=null,decorate=()=>{}){
    const a=original.array,out=[];for(let i=0;i<a.length;i+=3)if(![a[i],a[i+1],a[i+2]].every(hatVertex))out.push(a[i],a[i+1],a[i+2]);
    alternate=new THREE.BufferAttribute(new a.constructor(out),1);
   }
-  parts.push({m,original,alternate,fitted:fittedOriginalIndex(m),dress:fittedOriginalIndex(m,true),originalPosition:m.geometry.attributes.position,tailoredPosition:tailoredTrousers(m),color:m.material.color.clone(),visible:m.visible});
+  // Skinned bind coordinates differ from the mesh object transform in this GLB.
+  const matrix=model.matrixWorld.clone().invert().multiply(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
+  parts.push({m,original,alternate,fitted:fittedOriginalIndex(m,matrix),dress:fittedOriginalIndex(m,matrix,true),originalPosition:m.geometry.attributes.position,tailoredPosition:tailoredTrousers(m,matrix),dressPosition:tailoredTrousers(m,matrix,true),color:m.material.color.clone(),visible:m.visible});
  });
  let fitted=null;
  if(fittedGLTF){try{fitted=bindFittedGarments(model,fittedGLTF,decorate);}catch(e){console.warn("Fitted wardrobe unavailable; original outfits retained",e);}}
@@ -232,12 +230,12 @@ export function createWardrobe(model,head,fittedGLTF=null,decorate=()=>{}){
  let active="bob";
  return {set(id){
    if(id!=="bob"&&!Object.hasOwn(variants,id))return false;
-   for(const {m,original,alternate,fitted:replacement,dress,originalPosition,tailoredPosition,color,visible} of parts){
+   for(const {m,original,alternate,fitted:replacement,dress,originalPosition,tailoredPosition,dressPosition,color,visible} of parts){
      m.geometry.setIndex(id==="bob"?original:fitted?(id==="addie"?dress:replacement):alternate);
-     if(tailoredPosition)m.geometry.setAttribute("position",id!=="bob"&&fitted?tailoredPosition:originalPosition);
-     m.visible=visible&&!(fitted&&id==="addie"&&/^Indigo/.test(m.material.name));
+     if(tailoredPosition)m.geometry.setAttribute("position",id!=="bob"&&fitted?(id==="addie"?dressPosition:tailoredPosition):originalPosition);
+     m.visible=visible;
      const tint=Object.entries(palette[id]??{}).find(([key])=>m.material.name.startsWith(key));
-     if(fitted&&id!=="bob"&&/^Indigo/.test(m.material.name))m.material.color.set(id==="ashcroft"?0x4c4037:0x272b32);
+     if(fitted&&id!=="bob"&&/^Indigo/.test(m.material.name))m.material.color.set(id==="addie"?0x4b3441:id==="ashcroft"?0x4c4037:0x272b32);
      else if(fitted&&id!=="bob"&&!/^(Aged ivory|Eye sockets|Spectral)/.test(m.material.name))m.material.color.set(0x382d29);
      else if(tint)m.material.color.set(tint[1]);else m.material.color.copy(color);
    }

@@ -95,3 +95,9 @@ The Worker now checks the exact approved browser origin for live chat and live T
 Live chat uses the selected character as the system message, up to eight preceding conversation messages (four typical exchanges), and up to 250 reply tokens; failed replies are not stored in memory. Memory is only in the active browser session and is cleared on possession changes or reload. A failed chat does not trigger a second paid TTS call. Existing prerecorded playback and projection do not use the paid routes.
 
 The API key remains in Cloudflare. Origin checks stop unauthorized browsers but are not authentication: non-browser clients can spoof an Origin header, and Cloudflare's IP throttling is approximate and per location. A dedicated API-key hard spending cap or authenticated access is needed for a stronger financial safeguard. Native Pi callers that send no Origin are intentionally rejected; no Pi files were changed.
+
+## v1.4.5 preview — outfit fit and articulated hands
+
+Wardrobe tubes now reach the wrist, forearm masks are computed in the normalized rig's metres, and the dress retains a slim opaque garment beneath the skirt. The sleeves are softly tapered instead of clamped at a single x-coordinate; conservative free-arm clearance remains disabled during authored reaches and seated poses. A content-hash query prevents caching old garment packs. These changes address visible gaps and reduce intersections but do not provide physical cloth simulation.
+
+Bob's original thumb, index and combined middle/ring/little finger chains are preserved. Disconnected hand bone pieces are rigid-weighted so they do not stretch; procedural local rotations add modest grips for coffee, lanterns and trunk rummaging and open fingers by the fire, releasing back to the source animation. Five distinct regional speech directions are strengthened for live speech. Existing recorded files are unchanged.

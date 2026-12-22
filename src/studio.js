@@ -1,4 +1,4 @@
-import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=1.4.4";
+import {defaultStudio,migrateStudio,readStudio,writeStudio,validateStudio,putKey,removeKey,sampleTrack,ROUTINES,JOINTS,MARKS,OBJECTS} from "./studio-data.js?v=1.4.5";
 
 const titles={idle:"Standing idle",fire:"Warm hands / bench",coffee:"Drink coffee / chair",lantern:"Relight lantern",nap:"Nap",story:"Tell a story",thunder:"Thunder reaction",wildlife:"Wildlife reaction",tumbleweed:"Tumbleweed reaction",quiet:"Stretch",custom:"Custom idle (your animation)",home:"Home position",bench:"Fire bench",chair:"Rocking chair",crate:"Coffee crate",bale:"Hay bale",bedroll:"Bedroll",saddle:"Saddle rack",trunk:"Wardrobe trunk"};
 const label=id=>titles[id]??id.replace(/([a-z])([A-Z])/g,"$1 $2");

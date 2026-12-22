@@ -4,7 +4,7 @@ Source files live in ../asset-work/wardrobe (credits in ASSET_CREDITS.md).
 A small named-joint armature carries the garment's skin weights. The browser
 binds these weights to Bob's actual skeleton, so no duplicate animated rig.
 """
-import bpy, math, gzip, hashlib, json, sys
+import bpy, bmesh, math, gzip, hashlib, json, sys
 from pathlib import Path
 from mathutils import Vector, Matrix
 repo=Path(__file__).resolve().parents[1];source=repo.parent/'asset-work/wardrobe'
@@ -19,7 +19,8 @@ def adapt(id,p):
  x,d,z=p;sign=1 if x>=0 else -1;ax=abs(x)
  if id=='addie':
   x*=1.24;d=(d-.045)*1.02+.018;z=.125+(z-.016)*.847
-  x*=1-.13*smooth(.97-z,0,.60)
+  x*=1-.06*smooth(.97-z,0,.60)
+  z+=.047*smooth(.36-z,0,.24)
   # A puff sleeve should end around the upper arm rather than hang over the ribcage.
   return Vector((x,d,z))
  # Shoulder pivot, cuff, independently scaled torso, and normalized hem.
@@ -36,7 +37,13 @@ def adapt(id,p):
  # Keep the torso and long hems intact; blend the shoulder transition.
  ux=wx-sx;uz=wz-sz;L=math.hypot(ux,uz);ux/=L;uz/=L
  u=(ax-sx)*ux+(z-sz)*uz;v=-(ax-sx)*uz+(z-sz)*ux
- target=Vector((sign*min(.667,.19+u*.455/L),(d-dc)*depth*.76+.025,1.333+v*.67))
+ # Compress smoothly toward the wrist without piling vertices onto a flat plane.
+ reach=.19+u*.505/L
+ if reach>.65:reach=.65+.058*math.tanh((reach-.65)/.058)
+ target=Vector((sign*reach,(d-dc)*depth*.76+.025,1.333+v*.67))
+ taper=smooth(reach,.59,.708)
+ target.y=mix(target.y,-.008+(target.y-.025)*.78,taper)
+ target.z=mix(target.z,1.333+(target.z-1.333)*.85,taper)
  # High-x cuff verts are definitely sleeves. At armpit height, gradually
  # blend the two transforms, avoiding a seam between sleeve and torso.
  weight=smooth(ax,amin,amax)*smooth(z,zmin,zmax) if id=="mercer" else smooth(ax,amin,amax)*max(smooth(z,zmin,zmax),smooth(ax,amax,amax+.06))
@@ -96,6 +103,16 @@ for id,budget in [('mercer',22000),('ashcroft',14000),('addie',18000),('silas',1
   if n>cap:
    bpy.context.view_layer.objects.active=o;mod=o.modifiers.new('Mobile wardrobe optimization','DECIMATE');mod.ratio=cap/n;bpy.ops.object.modifier_apply(modifier=mod.name)
   for v in o.data.vertices:v.co=adapt(id,v.co)
+  # The downloaded coats have sharply folded, A-pose sleeve panels. Their
+  # non-linear remap still leaves intersecting upper-arm panels. Replace just
+  # those panels with continuous tailored sleeves; preserve the coat bodies.
+  if id!='addie':
+   bm=bmesh.new();bm.from_mesh(o.data)
+   cut=[v for v in bm.verts if abs(v.co.x)>.255 and (v.co.z>1.10 or (id=='silas' and v.co.z>.93))]
+   if cut:bmesh.ops.delete(bm,geom=cut,context='VERTS')
+   bm.to_mesh(o.data);bm.free()
+  if len(o.data.polygons)==0:
+   bpy.data.objects.remove(o,do_unlink=True);continue
   o.name=id+'__'+o.name
   o.data.update()
   groups={name:o.vertex_groups.new(name='mixamorig'+name) for name in joints}
@@ -119,7 +136,7 @@ for id,budget in [('mercer',22000),('ashcroft',14000),('addie',18000),('silas',1
   size=max(i.size)
   if size>512:
    f=512/size;i.scale(max(1,round(i.size[0]*f)),max(1,round(i.size[1]*f)));i.pack()
- print('TAILORED',id,'faces',sum(len(o.data.polygons) for o in meshes),'bounds',[(o.name,tuple(round(x,3) for x in o.dimensions)) for o in meshes],flush=True)
+ print('TAILORED',id,'faces',sum(len(o.data.polygons) for o in kept if o.name.startswith(id+'__')),'bounds',[(o.name,tuple(round(x,3) for x in o.dimensions)) for o in kept if o.name.startswith(id+'__')],flush=True)
 # Additional original fitted shirt/waistcoat pieces fill open coats. These
 # curved volumes are under the licensed jacket panels, never painted on ribs.
 def plain(name,col):
@@ -148,8 +165,53 @@ def skin_original(id,o):
 def button(id,mat,x,y,z,r=.009,scale=(1,.5,1)):
  bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=6,radius=r,location=(x,y,z));o=bpy.context.object;o.name=id+'__button'
  o.scale=scale;bpy.ops.object.transform_apply(location=True,rotation=True,scale=True);o.data.materials.append(mat);skin_original(id,o)
+# Reconstructed long sleeves: an uninterrupted cloth surface follows the
+# anatomical shoulder, elbow and wrist, with small folds and no pinched panels.
+def sleeves(id,mat):
+ for sign in [-1,1]:
+  n=32;vertices=[];faces=[]
+  rings=[(.155,.074,.081,.026),(.19,.082,.079,.032),(.225,.075,.071,.036),(.273,.061,.065,.039),(.325,.06,.060,.043),(.38,.053,.057,.045),(.431,.055,.053,.045),(.477,.052,.052,.044),(.509,.055,.052,.04),(.56,.047,.049,.026),(.60,.046,.045,.014),(.65,.039,.039,.005),(.69,.034,.032,-.005),(.715,.028,.03,-.008)]
+  for j,(x,rz,ry,cy) in enumerate(rings):
+   for i in range(n):
+    a=math.tau*i/n;fold=1+.045*math.sin(a*5+j*.8)
+    vertices.append((sign*x,cy+math.sin(a)*ry*fold,1.333+math.cos(a)*rz*fold))
+  for j in range(len(rings)-1):
+   for i in range(n):
+    q=(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i)
+    faces.append(q if sign>0 else tuple(reversed(q)))
+  data=bpy.data.meshes.new('tailored sleeve');data.from_pydata(vertices,[],faces);data.materials.append(mat)
+  obj=bpy.data.objects.new(id+'__tailored sleeve',data);bpy.context.collection.objects.link(obj)
+  for poly in data.polygons:poly.use_smooth=True
+  skin_original(id,obj)
+# Sew an opaque, double-wall cuff to each long sleeve, overlapping its end
+# and reaching the actual wrist. The open ends show the hand, not a blank gap.
+def cuffs(id,mat):
+ for sign in [-1,1]:
+  n=28;verts=[];faces=[]
+  # Outer and inner rings give fabric thickness, rather than a transparent plane.
+  rings=[(.635,.044,.044,.005),(.673,.040,.039,-.001),(.710,.032,.031,-.008),(.727,.030,.030,-.008)]
+  for inner in [False,True]:
+   for x,rz,ry,cy in rings:
+    for i in range(n):
+     a=math.tau*i/n;verts.append((sign*x,cy+math.sin(a)*(ry-(.004 if inner else 0)),1.333+math.cos(a)*(rz-(.004 if inner else 0))))
+  for layer in range(2):
+   off=layer*len(rings)*n
+   for j in range(len(rings)-1):
+    for i in range(n):
+     q=(off+j*n+i,off+j*n+(i+1)%n,off+(j+1)*n+(i+1)%n,off+(j+1)*n+i)
+     faces.append(q if (sign>0)==(layer==0) else tuple(reversed(q)))
+  for j in [0,len(rings)-1]:
+   for i in range(n):
+    a=j*n+i;b=j*n+(i+1)%n;c=len(rings)*n
+    faces.append((a,b,b+c,a+c))
+  data=bpy.data.meshes.new('solid fitted cuff');data.from_pydata(verts,[],faces);data.materials.append(mat)
+  obj=bpy.data.objects.new(id+'__solid cuff',data);bpy.context.collection.objects.link(obj)
+  for poly in data.polygons:poly.use_smooth=True
+  skin_original(id,obj)
 for id,color in [('mercer',(.055,.11,.19)),('ashcroft',(.28,.18,.095)),('silas',(.13,.035,.065))]:
  vest=plain(id+'__original vest',color);shirt=plain(id+'__original linen',(.78,.69,.52));brass=plain(id+'__original button',(.44,.29,.12));dark=plain(id+'__original cravat',(.035,.028,.025))
+ sleeves(id,plain(id+'__tailored sleeves',{'mercer':(.044,.067,.105),'ashcroft':(.23,.16,.10),'silas':(.065,.043,.055)}[id]))
+ cuffs(id,plain(id+'__solid wrist cuffs',{'mercer':(.045,.075,.12),'ashcroft':(.19,.13,.075),'silas':(.055,.037,.055)}[id]))
  # Waist taper, broad chest, collar taper. Kept closer than jacket fronts.
  if id!='silas':
   loft(id,'tailored waistcoat',[(.99,.133,.084,.014),(1.045,.137,.094,.014),(1.16,.148,.097,.014),(1.265,.154,.092,.013),(1.315,.107,.073,.012)],vest)

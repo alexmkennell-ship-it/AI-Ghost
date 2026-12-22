@@ -1,22 +1,23 @@
+import {rigidifyFingers,createFingerArticulation,fingerTargets} from "./fingers.js?v=1.4.5";
 // Bob the Bone Cowboy — "Dust & Brass" rebuild.
 import { dressOutlaw } from "./outlaw.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import storyManifest from "./stories.js?v=1.4.4";
-import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.4";
+import storyManifest from "./stories.js?v=1.4.5";
+import {voiceRecordings,findSavedPhrase,createVoicePicker} from "./voice-profile.js?v=1.4.5";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createStage } from "./scene.js?v=1.4.4";
-import { loadCampsite } from "./campsite.js?v=1.4.4";
+import { createStage } from "./scene.js?v=1.4.5";
+import { loadCampsite } from "./campsite.js?v=1.4.5";
 import { loadPackedRig } from "./rig-loader.js";
-import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.4";
+import { unlockAudio, voiceLevel, ask, speak, createEars, setCloudAllowed, playRecording, recordingReady, recordingSpeaking, stopRecording, rememberLocalTurn, isAppleMobile, preparePlayback,clearVoiceHistory,setFireAmbience,fireAmbienceVolume } from "./voice.js?v=1.4.5";
 import {planRoute,seatRoute,chairRoute,inside} from "./navigation.js?v=chair-entry-1";
-import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.4";
+import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.5";
 import {firePoseTime} from "./studio-presets.js";
-import {createStudio} from "./studio.js?v=1.4.4";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.4";
-import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.4";
-import {createWardrobe,clearHangingSleeves} from "./wardrobe.js?v=1.4.4";
-import {loadExtra} from "./extra-assets.js?v=1.4.4";
+import {createStudio} from "./studio.js?v=1.4.5";
+import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.5";
+import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.5";
+import {createWardrobe,clearHangingSleeves} from "./wardrobe.js?v=1.4.5";
+import {loadExtra} from "./extra-assets.js?v=1.4.5";
 import { createIdleDirector, createStoryPicker, EVENT_RULES, addressedSpeech, mayUseCloud } from "./projection.js";
 
 // Models live in the repo (./models), so they load from the same site as the page.
@@ -71,7 +72,7 @@ let lastInteraction = performance.now();
 let lastSkit = 0, lastShift = 0, lastStory = 0;
 let linesQueued = 0;
 let projection = false, activity = null, controlsTimer = 0;
-let currentSpirit="bob",wardrobe=null,possession=null,pendingSpirit=null,autoSpirit=true;
+let currentSpirit="bob",wardrobe=null,possession=null,pendingSpirit=null,autoSpirit=true,fingers=null;
 let nextPossession=Infinity;
 const pickArrival=createArrivalPicker();
 try{autoSpirit=localStorage.getItem("bob-auto-spirit")!=="off";}catch{}
@@ -261,6 +262,8 @@ async function loadProjectionRig(){
   model=container;home.copy(container.position);model.userData.rim=rim;
   mixer=new THREE.AnimationMixer(model);stage.scene.add(model);stage.fit(1.8);
   gltf.animations.forEach(a=>clips.set(a.name,a));
+  rigidifyFingers(container);
+  fingers=createFingerArticulation(container);
   wardrobe=createWardrobe(container,head,await clothing,material=>ghostRim(material,rim));
   modernRig=true;rigInfo="Blender refit • "+boneList.length+" bones";sizeInfo="1.8m normalized";
   setBase(IDLE,0);
@@ -1375,7 +1378,11 @@ function frame() {
     jawOpening+=(target-jawOpening)*Math.min(1,dt*(target>jawOpening?19:12));
     jaw.quaternion.copy(jawClosed).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),jawOpening*.47));
   }
-  if(model){applyPose(pose,false);updateCupAfterPose();}
+  if(model){
+    applyPose(pose,false);
+    fingers?.update(fingerTargets({kind:activity?.kind,phase:activity?.phase,holdingCup:!!pendingCup,rummaging:possession?.phase==="rummage",talking:state==="talking"||recordingSpeaking(),time:studioActive?studioPreview?.time:t}),dt,bone=>{if(!poseOverlay.has(bone))poseOverlay.set(bone,bone.quaternion.clone());},studioActive);
+    updateCupAfterPose();
+  }
   // Sound follows Bob's distance from his fire, independent of speech/jaw.
   if(projection&&soundWanted&&!studioActive){
     const f=stage.props?.fireAudioAt(walk.x,walk.z);
