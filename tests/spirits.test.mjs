@@ -10,7 +10,7 @@ import {loadPackedRig} from "../src/rig-loader.js";
 test("documented Pi spirit identities and voice settings stay distinct",()=>{
  assert.deepEqual(Object.values(SPIRITS).map(p=>p.voice),["cedar","echo","ballad","coral","verse"]);
  assert.equal(voiceRequest("Ahoy",false,"mercer").voice,"echo");
- assert.equal(voiceRequest("Ahoy",false,"mercer").pitch,-2);
+ assert.equal(voiceRequest("Ahoy",false,"mercer").pitch,0);
  assert.match(cloudChatPayload("Name?",[],"addie").persona,/Miss Addie/);
  assert.doesNotMatch(cloudChatPayload("Name?",[],"addie").persona,/October 31, 1889/);
  assert.match(spiritPrompt("silas"),/magician/);

@@ -35,7 +35,7 @@ export function createIdleDirector({rng=Math.random,minGap=18,maxGap=35,pace=1,w
       pending=pending.filter(k=>k!==kind);
       last=kind;completed[kind]=now;schedule(now);
       const rule=EVENT_RULES[kind];
-      return {kind,...rule,hold:kind==="custom"?8:rule.owner?Math.max(6,value(rule.hold,rng)*pace):kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
+      return {kind,...rule,hold:kind==="custom"?8:rule.owner?Math.max(6,value(rule.hold,rng)*pace):kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):kind==="lantern"?Math.max(3.5,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
     },
     defer(now){schedule(now)},
     get queued(){return pending[0]??null},

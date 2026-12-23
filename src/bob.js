@@ -16,7 +16,8 @@ import {planRoute,seatRoute,chairRoute,inside,checkedRouteStep,clearSegment,napR
 import {readStudio,defaultStudio,ROUTINES,samplePose} from "./studio-data.js?v=1.4.8";
 import {firePoseTime} from "./studio-presets.js";
 import {createStudio} from "./studio.js?v=1.4.8";
-import {createWorldDialoguePicker} from "./world-dialogue.js?v=1.4.8";
+import {createWorldDialoguePicker,dialogueCueReady,advanceSignatureProgress} from "./world-dialogue.js?v=1.4.8";
+import {SPOKEN_LINES,SKITS,STORIES,FILLERS,RETURN_LINES} from "./spoken-lines.js?v=1.4.8";
 import {SPIRITS,validSpirit,chooseSpirit,spiritRequest,createArrivalPicker} from "./spirits.js?v=1.4.8";
 import {createWardrobe,clearHangingSleeves,clearSeatedSleeves} from "./wardrobe.js?v=1.4.8";
 import {loadExtra} from "./extra-assets.js?v=1.4.8";
@@ -36,21 +37,6 @@ const FILES = {
 const ANIMS = Object.keys(FILES);
 const IDLE = "Idle";
 const IDLE_POOL = ["Idle", "Breathing Idle", "Looking Around"];
-const SKITS = [
-  { anim: "Silly Dancing", lines: ["Watch these bones boogie!", "Dust off them boots, partner!"] },
-  { anim: "Waving", lines: ["Howdy there! Don't be shy.", "Over here, partner!"] },
-  { anim: "Laughing", lines: ["Heh-heh! Just remembered a good one.", "Ha! That tickles my funny bone."] },
-  { anim: "Looking Around", lines: ["Where'd everybody go?", "Quiet as a church mouse out here."] },
-  { anim: "Scared", lines: ["Whoa! Thought I saw a live one!", "Yikes! Who's sneakin' up on ol' Bob?"] },
-  { anim: "Shrugging", lines: ["Could go either way, I reckon.", "Don't ask me, I'm just a pile o' bones."] },
-];
-const STORIES = [
-  "Reminds me o' a night out near Dusty Creek… wind talkin' through the sage like an old friend.",
-  "If bones could dream, I'd be dreamin' of wide skies and quiet trails.",
-  "Ain't much a good sunrise can't fix. 'Course, I ain't seen one in about a hundred years.",
-  "Funny thing about silence. It's plumb full o' stories if you listen close.",
-];
-const FILLERS = ["Hmm…", "Well now…", "Lemme chew on that…", "Hold yer horses…"];
 
 window.bobStarted = true;
 if(isAppleMobile()){const hint=document.getElementById("wake-hint");if(hint)hint.textContent="Turns on speaker audio. Tap the microphone to talk, or type a message.";}
@@ -663,9 +649,8 @@ async function hear(text, typed = false, explicit = false) {
     chatSucceeded=true;
   } catch (e) {
     console.warn("Chat failed:", e);
-    reply = /quota|credit|billing/i.test(e.message)
-      ? "Well, shoot. My line to the other side's plumb out o' credit. Somebody's gotta top up the OpenAI account 'fore I can jaw proper."
-      : /Chat 429/.test(e.message)?"Give these old bones a minute, partner. Then we can jaw some more.":"Dang. Lost my line to the other side for a second there. Try me again?";
+    const lines=SPOKEN_LINES[currentSpirit];
+    reply = /quota|credit|billing/i.test(e.message)?lines.quota:/Chat 429/.test(e.message)?lines.busy:lines.error;
   }
   clearTimeout(filler);
   await say(reply, {cloud: chatSucceeded});
@@ -674,7 +659,7 @@ async function hear(text, typed = false, explicit = false) {
 let fallingAsleep=null;
 async function sleep() {
   if (state === "asleep") return;
-  await say("Reckon I'll catch me a bone nap…");
+  await say(SPOKEN_LINES[currentSpirit].sleep);
   setState("asleep");
   if(clips.has("Nap Lower")){base="Nap Lower";fallingAsleep=play("Nap Lower",{once:true,fade:.2});await fallingAsleep;fallingAsleep=null;}
   if(state==="asleep")setBase("Sleeping Idle",.30);
@@ -687,7 +672,7 @@ async function wake() {
   if(clips.has("Nap Rise")){base="Nap Rise";await play("Nap Rise",{once:true,fade:.2});}
   else await gesture("Waking");
   setState("idle");setBase(IDLE,.35);
-  await say("Huh? Oh! Mornin', partner.");
+  await say(SPOKEN_LINES[currentSpirit].wake);
 }
 
 // ---------- wandering ----------
@@ -698,12 +683,6 @@ const WALK_SPEED = 1.05; // m/s, matched to the in-place Walking clip's stride
 const OFFSTAGE = 5; // far enough to clear any screen
 const walk = { x: 0, target: 0, yaw: 0, yawTarget: 0, active: false, z: 0, zTarget: 0, route: [], blocked:false };
 let lastWander = performance.now(), wandering = null, recall = null, recalled = false;
-const RETURN_LINES = [
-  "Sorry, partner. Had to go check on the horses.",
-  "Back! Thought I heard a coyote out yonder.",
-  "Just stretchin' these old shins.",
-  "Miss me? Course you did.",
-];
 const sleepFor = (ms) => new Promise((r) => { if (recalled) return r(); const id = setTimeout(r, ms); recall = () => { clearTimeout(id); r(); }; });
 const until = (fn) => new Promise((r) => { const t = setInterval(() => { if (fn()) { clearInterval(t); r(); } }, 50); });
 
@@ -741,7 +720,7 @@ function wander() {
     setState("idle");
     lastInteraction = performance.now();
     wandering = null;
-    if (awake && !recalled) say(RETURN_LINES[(Math.random() * RETURN_LINES.length) | 0]);
+    if (awake && !recalled) {const lines=currentSpirit==="bob"?RETURN_LINES:SPOKEN_LINES[currentSpirit].returned;say(lines[(Math.random()*lines.length)|0]);}
   })();
   return wandering;
 }
@@ -847,7 +826,7 @@ function idleTick() {
   if (canWander && Math.random() < 0.04) { wander(); return; }
   if (!awake) return; // no talking before sound is unlocked
   if(currentSpirit!=="bob"){
-    if(quiet>22000&&now-lastSkit>45000){lastSkit=now;gesture(SPIRITS[currentSpirit].gesture);say(pickArrival(currentSpirit));}
+    if(quiet>22000&&now-lastSkit>45000){lastSkit=now;gesture(SPIRITS[currentSpirit].gesture);const lines=SPOKEN_LINES[currentSpirit].idle;say(lines[(Math.random()*lines.length)|0]);}
     return;
   }
 
@@ -881,7 +860,7 @@ function startWorldActivity(rule) {
   const now=performance.now()/1000;
   const nav=rule.stand?worldPath(rule.kind,[walk.x,walk.z]):null;
   if(rule.stand&&!nav){director.defer(now);return;}
-  activity={...rule,nav,phase:rule.stand?"turn":"react",started:now,until:now+rule.hold,restored:false};
+  activity={...rule,nav,phase:rule.stand?"turn":"react",started:now,until:now+rule.hold,restored:false,progress:0};
   const a=activity;
   stage.props.event(rule.kind);
   setState("activity");ui.statusText.textContent=rule.label;
@@ -900,11 +879,18 @@ function startWorldActivity(rule) {
     if(rule.kind==="thunder"&&soundWanted)playRecording("thunder.mp3",{speech:false});
   }
 }
-function activityDialogue(a){
-  if(a.owner||a.lineAttempted||!soundWanted||!recordingReady()||a.kind==="story")return;
+function activityDialogue(a,now){
+  if(a.lineAttempted||!soundWanted||!recordingReady()||!dialogueCueReady(a,now))return;
   a.lineAttempted=true;
   const take=pickWorldLine(currentSpirit,a.kind);if(!take)return;
-  a.lineActive=true;a.line=take.text;a.lineDeadline=performance.now()/1000+12+take.duration;
+  a.line=take.text;
+  if(!take.file){
+    // New lines await the approved recordings; don't substitute a robotic
+    // browser voice or play an old clip whose words do not match the action.
+    a.captionOnly=true;a.captionUntil=now+take.duration;caption(take.text);
+    hideCaption(take.duration*1000);return;
+  }
+  a.lineActive=true;a.lineDeadline=now+12+take.duration;
   playRecording(take.file,{offset:take.offset,duration:take.duration,onStart:()=>{
     if(activity===a&&soundWanted){caption(take.text);a.lineSpeaking=true;a.lineDeadline=performance.now()/1000+take.duration+2;}
   }}).finally(()=>{a.lineActive=false;a.lineSpeaking=false;if(activity===a){hideCaption(600);}});
@@ -914,6 +900,7 @@ function stopWorldActivity(resetPosition=false){
   characterProps?.hide();
   stage.props?.restore(activity.kind);
   if(activity.kind==="story"||activity.lineActive||activity.lineSpeaking){stopRecording();hideCaption(0);}
+  if(activity.captionOnly)hideCaption(0);
   activity=null;walk.active=false;walk.route=[];
   if(resetPosition)resetToHome();
   walk.target=walk.x;walk.zTarget=walk.z;faceYaw(pointYaw("home",interactionPoint("home")));
@@ -959,8 +946,9 @@ function tickWorldActivity(now,dt){
   if(!activity)return;
   const a=activity;
   if(walk.blocked){walk.blocked=false;stopWorldActivity();director.defer(now);return;}
-  if(["inspect","react","wake-stand"].includes(a.phase))activityDialogue(a);
-  const waitingForLine=a.lineActive&&soundWanted&&now<a.lineDeadline;
+  activityDialogue(a,now);
+  const waitingForLine=soundWanted&&(a.lineActive&&now<a.lineDeadline||a.captionOnly&&now<a.captionUntil);
+  if(a.owner)a.progress=advanceSignatureProgress(a.progress,dt,a.hold,waitingForLine);
   if(!projection||now-a.started>100){stopWorldActivity(true);director.defer(now);return;}
   if(a.phase==="turn"&&turned()){
     beginRoute(a.nav.path);a.phase="approach";
@@ -1017,7 +1005,7 @@ function tickWorldActivity(now,dt){
   }else if(a.phase==="waking"){
     a.transitionElapsed+=dt;
     if(a.transitionElapsed>=a.transitionDuration){a.phase="wake-stand";a.until=now+.8;setBase(IDLE,.4);}
-  }else if(["react","story","wake-stand"].includes(a.phase)&&now>=a.until&&!waitingForLine){
+  }else if(["react","story","wake-stand"].includes(a.phase)&&(a.owner?a.progress>=1:now>=a.until)&&!waitingForLine){
     if(a.kind==="nap"&&a.nav)beginReturn(a);
     else{stopWorldActivity();director.defer(now);}
   }
@@ -1147,7 +1135,7 @@ stage.renderer.domElement.addEventListener("pointerdown",e=>{
 window.bobProjection={
   trigger(kind){if(projection&&(!SIGNATURE_ROUTINES[kind]||signatureAllowed(kind,currentSpirit,names=>!!characterProps?.available(names))))director.request(kind);},
   summon:requestPossession,
-  snapshot(){return {signatureProps:characterProps?.visible()??[],signatureAvailable:Object.keys(SIGNATURE_ROUTINES).filter(k=>signatureAllowed(k,currentSpirit,names=>!!characterProps?.available(names))),active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",fittedWardrobe:wardrobe?.fitted??false,possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,routeBlocked:walk.blocked,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,fireVolume:fireAmbienceVolume(),dialogue:activity?.lineSpeaking?activity.line:null,story:activity?.story||null,clip:base,hipsY:cachedJoint("Hips")?.getWorldPosition(new THREE.Vector3()).y??null,headY:head?.getWorldPosition(new THREE.Vector3()).y??null};}
+  snapshot(){return {signatureProps:characterProps?.visible()??[],signatureAvailable:Object.keys(SIGNATURE_ROUTINES).filter(k=>signatureAllowed(k,currentSpirit,names=>!!characterProps?.available(names))),active:projection,activity:activity?.kind||null,phase:activity?.phase||null,state,spirit:currentSpirit,costume:wardrobe?.active??"bob",fittedWardrobe:wardrobe?.fitted??false,possession:possession?.phase??null,offstage:possession?stage.isOffstage(walk.x,walk.z,possession.side):false,x:walk.x,z:walk.z,yaw:walk.yaw,nav:activity?.nav??null,gait:current?.getEffectiveTimeScale()??0,routeBlocked:walk.blocked,props:stage.props?.states(),rig:modernRig?"blender":"legacy",jaw:jawOpening,ghostLighting:{...stage.ghostLighting(),rim:model?.userData.rim.uRim.value},sound:soundWanted,fireVolume:fireAmbienceVolume(),dialogue:activity?.lineSpeaking?activity.line:null,dialogueCue:activity?.line??null,story:activity?.story||null,clip:base,hipsY:cachedJoint("Hips")?.getWorldPosition(new THREE.Vector3()).y??null,headY:head?.getWorldPosition(new THREE.Vector3()).y??null};}
 };
 
 // ---------- animation studio ----------
@@ -1336,7 +1324,7 @@ function tickPossession(now,dt){
     phase(q,"arrival");setBase(IDLE,.4);gesture(SPIRITS[currentSpirit].gesture);
     if((projection&&soundWanted)||(!projection&&awake)){
       say(pickArrival(currentSpirit),{cloud:false}).finally(()=>{if(possession===q)finishPossession();});
-    }else if(!projection)caption(SPIRITS[currentSpirit].name+" has arrived.");
+    }else if(!projection)caption(pickArrival(currentSpirit));
   }else if(q.phase==="arrival"&&!((projection&&soundWanted)||(!projection&&awake))&&q.elapsed>=2){
     finishPossession();
   }
@@ -1382,7 +1370,7 @@ function frame() {
     mixer?.update(dt);updateWalk(dt);tickPossession(now,dt);tickWorldActivity(now,dt);syncModelTransform();
   }
   pendingCup=null;
-  const signature=projection&&!studioActive&&activity?.owner&&activity.phase==="react"?sampleSignature(activity.kind,(now-activity.started)/activity.hold):null;
+  const signature=projection&&!studioActive&&activity?.owner&&activity.phase==="react"?sampleSignature(activity.kind,activity.progress):null;
   const chairWeight=activity?.kind!=="coffee"?0:activity.phase==="inspect"?1:
     activity.phase==="sit-down"?THREE.MathUtils.smoothstep(activity.transitionElapsed,0,activity.transitionDuration):
     activity.phase==="stand-up"?1-THREE.MathUtils.smoothstep(activity.transitionElapsed,0,activity.transitionDuration):0;

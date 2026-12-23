@@ -122,7 +122,7 @@ export async function ask(prompt,spirit="bob") {
     } else {
       reply = (await r.text()).trim();
     }
-    reply = reply || "Well shoot, reckon I'm tongue-tied.";
+    reply = reply || "I’m not quite sure what to say to that.";
     if(epoch===historyEpoch)rememberLocalTurn(prompt,reply);
     return reply;
   } finally {
@@ -175,6 +175,7 @@ async function speakLocal(text,onStart,spirit){
   const token=recordingToken;
   if(take && await playRecording("idle-dialogue.mp3",{...take,onStart:()=>onStart?.(text)}))return;
   if(token!==recordingToken)return;
+  if(!cloudAllowed){onStart?.(text);await wait(Math.min(4000,Math.max(1800,text.length*58)));return;}
   return browserVoice(text,onStart,true,spirit);
 }
 async function speakNow(text, onStart, pending,spirit) {
