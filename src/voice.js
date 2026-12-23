@@ -1,12 +1,12 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.7";
+import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.8";
 
-import dialogueBank from "./world-dialogue-data.js?v=1.4.7";
-import idleBank from "./idle-dialogue-data.js?v=1.4.7";
-import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.7";
-import {SPIRITS} from "./spirits.js?v=1.4.7";
+import dialogueBank from "./world-dialogue-data.js?v=1.4.8";
+import idleBank from "./idle-dialogue-data.js?v=1.4.8";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.8";
+import {SPIRITS} from "./spirits.js?v=1.4.8";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -316,7 +316,7 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
   try{
     if(!buf){
       const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
-      url.searchParams.set("v","1.4.7");
+      url.searchParams.set("v","1.4.8");
       if(url.origin!==location.origin)throw new Error("Local recordings only");
       let data;
       const bank=banks[file];

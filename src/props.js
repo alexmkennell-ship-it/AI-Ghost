@@ -2,12 +2,12 @@ import {fitRockingChair} from "./motion.js";
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
 // Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
-import {padBox,physicalConflicts,chooseClearLane} from "./navigation.js?v=1.4.7";
+import {padBox,physicalConflicts,chooseClearLane} from "./navigation.js?v=1.4.8";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.7";
-import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.7";
-import {costumeTrunk} from "./wardrobe.js?v=1.4.7";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.8";
+import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.8";
+import {costumeTrunk} from "./wardrobe.js?v=1.4.8";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;

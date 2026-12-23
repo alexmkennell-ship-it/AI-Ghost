@@ -1,4 +1,5 @@
 // Pure, deterministic scheduling policy; no API, timers, audio or rendering.
+import {SIGNATURE_ROUTINES} from "./character-routines.js?v=1.4.8";
 export const EVENT_RULES = Object.freeze({
   fire: {label:"Warmin' these old bones", effect:"warm", target:"fire", stand:[-.82,-.8], hold:[13,27], reach:"both", clip:"Sitting", seated:true, weight:4, cooldown:45},
   lantern:{label:"Relightin' the lantern",effect:"lantern",target:"lantern",stand:[.52,-.91],hold:[4,6],reach:"right",weight:2,cooldown:60},
@@ -9,10 +10,11 @@ export const EVENT_RULES = Object.freeze({
   nap:{label:"Catchin' some shut-eye",effect:"nap",stand:[0,1.6],hold:[17,43],clip:"Sleeping Idle",weight:2,cooldown:100},
   story:{label:"A tall tale",effect:"story",hold:[10,18],clip:"Talking",weight:3,cooldown:40},
   custom:{label:"A little somethin’ different",effect:"gesture",hold:8,weight:2,cooldown:45},
+  ...SIGNATURE_ROUTINES,
   quiet:{label:"Stretchin' these bones",effect:"gesture",hold:[3,5],gesture:"Shrugging",weight:2,cooldown:15},
 });
 const value=(v,rng)=>Array.isArray(v)?v[0]+(v[1]-v[0])*rng():v;
-export function createIdleDirector({rng=Math.random,minGap=18,maxGap=35,pace=1}={}){
+export function createIdleDirector({rng=Math.random,minGap=18,maxGap=35,pace=1,weightFor=kind=>EVENT_RULES[kind].weight}={}){
   let due=Infinity,last=null,pending=[],completed={};
   const schedule=now=>{due=now+(minGap+(maxGap-minGap)*rng())};
   return {
@@ -25,15 +27,15 @@ export function createIdleDirector({rng=Math.random,minGap=18,maxGap=35,pace=1}=
       let kind=queued.find(k=>eligible(k));
       if(!kind){
         if(now<due)return null;
-        const choices=Object.keys(EVENT_RULES).filter(k=>k!==last&&eligible(k)&&EVENT_RULES[k].weight>0&&(now-(completed[k]??-Infinity))>=EVENT_RULES[k].cooldown*pace);
+        const choices=Object.keys(EVENT_RULES).filter(k=>k!==last&&eligible(k)&&weightFor(k)>0&&(now-(completed[k]??-Infinity))>=EVENT_RULES[k].cooldown*pace);
         if(!choices.length){schedule(now);return null}
-        let ticket=rng()*choices.reduce((s,k)=>s+EVENT_RULES[k].weight,0);
-        kind=choices.find(k=>(ticket-=EVENT_RULES[k].weight)<0)||choices.at(-1);
+        let ticket=rng()*choices.reduce((s,k)=>s+weightFor(k),0);
+        kind=choices.find(k=>(ticket-=weightFor(k))<0)||choices.at(-1);
       }
       pending=pending.filter(k=>k!==kind);
       last=kind;completed[kind]=now;schedule(now);
       const rule=EVENT_RULES[kind];
-      return {kind,...rule,hold:kind==="custom"?8:kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
+      return {kind,...rule,hold:kind==="custom"?8:rule.owner?Math.max(6,value(rule.hold,rng)*pace):kind==="coffee"?Math.max(8,value(rule.hold,rng)*pace):value(rule.hold,rng)*pace};
     },
     defer(now){schedule(now)},
     get queued(){return pending[0]??null},

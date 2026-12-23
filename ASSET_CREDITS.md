@@ -36,3 +36,7 @@ Each of these garments is distributed under [Creative Commons Attribution 4.0](h
 * **[Victorian Vampire](https://sketchfab.com/3d-models/victorian-vampire-668e21f076f047f7a1f21b18691f16ba)** — Queen Rose (Silas Vane; garment components, not a new character).
 
 Bob’s original cowboy hat, lower boots, and recolored male trousers are retained. The possession characters’ new fitted hats and spectacles are original Blender meshes, with baked fabric textures. The new costume pieces are not a full cloth-physics simulation. Existing licenses are unaffected.
+
+### V1.4.8 character interaction props
+
+Nine more Grab3D CC0 meshes, scaled to hand size and optimized in Blender for the local stage: [compass](https://grab3d.com/models/props/compass/), [spyglass](https://grab3d.com/models/props/spyglass/), [magnifying glass](https://grab3d.com/models/props/magnifying-glass/), [witch broom](https://grab3d.com/models/props/witch-broom/), [playing cards](https://grab3d.com/models/props/playing-card-stack/), [coin stack](https://grab3d.com/models/props/coin-stack/), horseshoe, gold nuggets and cowboy coffee pot (from the existing Cozy Wild West source archive). Character poses, reach trajectories, and scheduling are original. Props are loaded locally; no paid service or cloud speech is required.

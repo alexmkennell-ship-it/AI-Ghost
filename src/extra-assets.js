@@ -1,8 +1,8 @@
 // Licensed scenery and critters are served locally. No paid services or AI.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import {padBox,clearSegment,inside} from "./navigation.js?v=1.4.7";
-import manifest from "./extra-pack.js?v=1.4.7";
+import {padBox,clearSegment,inside} from "./navigation.js?v=1.4.8";
+import manifest from "./extra-pack.js?v=1.4.8";
 const base=new URL(/* @vite-ignore */ "../models/",import.meta.url).href;
 export async function loadExtra(name){
   const m=manifest[name];

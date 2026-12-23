@@ -114,7 +114,7 @@ export function buildMotionClips(model,source){
    }
    return snapshot();
   }
-  function idlePose(f){
+  function idlePose(f,spirit="bob"){
    restore(standing);
    // Continuous, gentle environment scan: shift weight, look toward the fire,
    // check the horizon, glance down, and settle. The feet never travel.
@@ -125,8 +125,22 @@ export function buildMotionClips(model,source){
    rotateWorld(Head,V(0,1,0),.48*Math.sin(phase));
    rotateWorld(Head,V(1,0,0),.17*Math.sin(phase*2));
    const right=bones.RightHand,reach=localPos(right);
+   const left=bones.LeftHand,other=localPos(left);
    const brush=Math.pow(Math.max(0,Math.sin(phase)),4);
-   reach.lerp(V(-.10,.92,.20),brush*.78);
+   const habits={
+    bob:[V(-.10,.92,.20),null,.78],
+    mercer:[V(-.24,1.43,.29),null,.90], // shade his eyes
+    ashcroft:[V(-.13,1.25,.30),V(.13,1.13,.28),.84], // examine his fingertips
+    addie:[V(-.14,1.02,.23),V(.14,1.02,.23),.75], // straighten her apron
+    silas:[V(-.30,1.15,.36),V(.28,1.08,.32),.90] // showman's flourish
+   };
+   const [target,leftTarget,amount]=habits[spirit];
+   reach.lerp(target,brush*amount);
+   if(leftTarget){other.lerp(leftTarget,brush*amount);solve(bones.LeftArm,bones.LeftForeArm,left,other,V(.7,-1,.15));}
+   if(spirit==="mercer")rotateWorld(Head,V(0,1,0),.20*Math.sin(phase));
+   if(spirit==="ashcroft")rotateWorld(Head,V(1,0,0),.20*brush);
+   if(spirit==="addie")rotateWorld(Head,V(0,0,1),.11*brush);
+   if(spirit==="silas")rotateWorld(Spine2,V(1,0,0),.18*brush);
    solve(bones.RightArm,bones.RightForeArm,right,reach,V(-.7,-1,.15));
    return snapshot();
   }
@@ -152,6 +166,10 @@ export function buildMotionClips(model,source){
    make("Nap Lower",NAP_LOWER_SECONDS,napPose),
    make("Nap Rise",NAP_RISE_SECONDS,f=>napPose(1-f)),
    make("Camp Idle",14,idlePose,16),
+   make("Mercer Idle",16,f=>idlePose(f,"mercer"),12),
+   make("Ashcroft Idle",13,f=>idlePose(f,"ashcroft"),12),
+   make("Addie Idle",15,f=>idlePose(f,"addie"),12),
+   make("Silas Idle",12,f=>idlePose(f,"silas"),12),
   ];
  }finally{restore(initial);}
 }
