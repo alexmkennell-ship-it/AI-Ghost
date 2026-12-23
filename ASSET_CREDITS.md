@@ -40,3 +40,5 @@ Bob’s original cowboy hat, lower boots, and recolored male trousers are retain
 ### V1.4.8 character interaction props
 
 Nine more Grab3D CC0 meshes, scaled to hand size and optimized in Blender for the local stage: [compass](https://grab3d.com/models/props/compass/), [spyglass](https://grab3d.com/models/props/spyglass/), [magnifying glass](https://grab3d.com/models/props/magnifying-glass/), [witch broom](https://grab3d.com/models/props/witch-broom/), [playing cards](https://grab3d.com/models/props/playing-card-stack/), [coin stack](https://grab3d.com/models/props/coin-stack/), horseshoe, gold nuggets and cowboy coffee pot (from the existing Cozy Wild West source archive). Character poses, reach trajectories, and scheduling are original. Props are loaded locally; no paid service or cloud speech is required.
+
+V1.4.8 visual verification isolated the actual horseshoe, enamel coffee pot and telescope from their source display stands, grate, embers and scenery before hand-scale normalization. All retained geometry and original base-color textures remain derived from the cited CC0 downloads.

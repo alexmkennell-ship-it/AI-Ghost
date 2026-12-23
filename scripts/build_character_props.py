@@ -2,7 +2,7 @@
 Run from the project with Blender: blender -b -t 4 --python scripts/build_character_props.py
 Sources: ../asset-work/character-props and ../asset-work/grab3d.
 """
-import bpy, math
+import bpy, math, bmesh
 from mathutils import Matrix, Vector
 from pathlib import Path
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -18,17 +18,46 @@ specs=[
  ('playing-card-stack','Cards',.11,'character-props'),
  ('coin-stack','Coins',.075,'character-props'),
 ]
+def isolate_handheld(mesh,name):
+ # The display copies of these props include little scenery stands in the
+ # same mesh. Weld positions logically (without modifying UV seams), select
+ # complete connected pieces by their documented source-space bounds, then
+ # remove the scenery vertices before normalizing the actual handheld item.
+ points=[mesh.matrix_world@v.co for v in mesh.data.vertices]
+ parent=list(range(len(points)));weld={}
+ def find(i):
+  while parent[i]!=i:parent[i]=parent[parent[i]];i=parent[i]
+  return i
+ def join(a,b):parent[find(a)]=find(b)
+ for i,p in enumerate(points):
+  key=tuple(round(v,5) for v in p)
+  if key in weld:join(i,weld[key])
+  else:weld[key]=i
+ for edge in mesh.data.edges:join(*edge.vertices)
+ groups={}
+ for i in range(len(points)):groups.setdefault(find(i),[]).append(i)
+ keep=set()
+ for ids in groups.values():
+  ps=[points[i] for i in ids];lo=[min(p[k] for p in ps) for k in range(3)];hi=[max(p[k] for p in ps) for k in range(3)]
+  good=(lo[2]>=.153 if name=='CoffeePot' else lo[2]>=.050 if name=='Spyglass' else lo[2]>=.125 and max(abs(lo[1]),abs(hi[1]))<.013)
+  if good:keep.update(ids)
+ if not keep: return False
+ if len(keep)==len(points):return True
+ bm=bmesh.new();bm.from_mesh(mesh.data);bm.verts.ensure_lookup_table()
+ bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.index not in keep],context='VERTS')
+ bm.to_mesh(mesh.data);bm.free();mesh.data.update()
+ return bool(mesh.data.polygons)
+
 for slug,name,length,folder in specs:
  before=set(bpy.data.objects); previmg=set(bpy.data.images)
  bpy.ops.import_scene.gltf(filepath=str(source/folder/(slug+'.glb')))
  bpy.context.view_layer.update()
  new=[o for o in bpy.data.objects if o not in before]
  meshes=[o for o in new if o.type=='MESH']; assert meshes,name
- # Only separate stand geometry is excluded, if present.
- if name=='Spyglass':
-  filtered=[o for o in meshes if not any(s in o.name.lower() for s in ('stand','tripod','base'))]
-  if filtered:meshes=filtered
- points=[o.matrix_world@Vector(v) for o in meshes for v in o.bound_box]
+ if name in ('CoffeePot','Spyglass','Horseshoe'):
+  meshes=[o for o in meshes if isolate_handheld(o,name)]
+  assert meshes,name
+ points=[o.matrix_world@v.co for o in meshes for v in o.data.vertices]
  mn=Vector([min(v[i] for v in points) for i in range(3)])
  mx=Vector([max(v[i] for v in points) for i in range(3)])
  span=mx-mn

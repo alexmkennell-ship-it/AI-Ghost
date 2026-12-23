@@ -1,3 +1,4 @@
+import {reachRigHand,orientRigGrip} from "./reach.js?v=1.4.8";
 import {buildMotionClips,prepareChairClothing,chairSeatMark,CHAIR_SIT_SECONDS,NAP_LOWER_SECONDS,NAP_RISE_SECONDS} from "./motion.js?v=1.4.8";
 import {rigidifyFingers,createFingerArticulation,fingerTargets} from "./fingers.js?v=1.4.8";
 // Bob the Bone Cowboy — "Dust & Brass" rebuild.
@@ -655,7 +656,7 @@ async function hear(text, typed = false, explicit = false) {
   setState("thinking");
   setBase("Breathing Idle");
   if (Math.random() < 0.4) gesture("Looking Around");
-  const filler = setTimeout(() => say(FILLERS[(Math.random() * FILLERS.length) | 0]), 1400);
+  const filler = setTimeout(() => say(currentSpirit==="bob"?FILLERS[(Math.random() * FILLERS.length) | 0]:"Hmm…"), 1400);
   let reply,chatSucceeded=false;
   try {
     reply = await ask(text,currentSpirit);
@@ -1064,35 +1065,8 @@ function coffeeSip(elapsed){
   return smooth((elapsed-2.4)/.8)*(1-smooth((elapsed-4.7)/.8));
 }
 function findJoint(name){let joint;model?.traverse(o=>{if(!joint&&o.isBone&&o.name.endsWith(name))joint=o;});return joint;}
-let reachJoints={};
-function aimBone(bone,child,dest,weight){
-  if(!bone||!child||!bone.parent)return;
-  const from=bone.getWorldPosition(new THREE.Vector3()), to=child.getWorldPosition(new THREE.Vector3());
-  const v=to.sub(from).normalize(),d=dest.clone().sub(from).normalize();
-  if(!Number.isFinite(v.dot(d))||v.lengthSq()<.1||d.lengthSq()<.1)return;
-  const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion());
-  const delta=new THREE.Quaternion().setFromUnitVectors(v,d);
-  const local=parent.clone().invert().multiply(delta).multiply(parent);
-  overlay.set(bone,bone.quaternion.clone());
-  bone.quaternion.slerp(local.multiply(bone.quaternion.clone()),weight);
-  model.updateMatrixWorld(true);
-}
 function reachHand(side,target,weight){
-  let r=reachJoints[side];
-  if(!r)r=reachJoints[side]={upper:findJoint(side+"Arm"),fore:findJoint(side+"ForeArm"),hand:findJoint(side+"Hand")};
-  if(!r.upper||!r.fore||!r.hand)return;
-  const start=r.upper.getWorldPosition(new THREE.Vector3()), elbow=r.fore.getWorldPosition(new THREE.Vector3()), hand=r.hand.getWorldPosition(new THREE.Vector3());
-  const upperLen=start.distanceTo(elbow),foreLen=elbow.distanceTo(hand);
-  if(upperLen<.02||foreLen<.02)return;
-  const dir=target.clone().sub(start), distance=Math.min(upperLen+foreLen-.025,Math.max(Math.abs(upperLen-foreLen)+.025,dir.length()));
-  dir.normalize();
-  const along=(upperLen*upperLen-foreLen*foreLen+distance*distance)/(2*distance);
-  const bend=Math.sqrt(Math.max(.00001,upperLen*upperLen-along*along));
-  const pole=new THREE.Vector3(side==="Left"?1:-1,-.55,0).applyQuaternion(model.quaternion);
-  pole.addScaledVector(dir,-pole.dot(dir)).normalize();
-  const desiredElbow=start.clone().addScaledVector(dir,along).addScaledVector(pole,bend);
-  aimBone(r.upper,r.fore,desiredElbow,weight);
-  aimBone(r.fore,r.hand,start.clone().addScaledVector(dir,distance),weight);
+  if(model)reachRigHand(model,side,target,weight,bone=>{if(!overlay.has(bone))overlay.set(bone,bone.quaternion.clone());},cachedJoint);
 }
 function applyWorldReach(now){
   if(!activity||activity.phase!=="inspect"||!activity.reach)return;
@@ -1456,13 +1430,20 @@ function frame() {
   }
   if(model){
     applyPose(pose,false);
-    if(signature){for(const a of signature.arms)reachHand(a.side,model.localToWorld(new THREE.Vector3(...a.target)),signature.weight);characterProps?.apply(model,signature,cachedJoint);}
+    if(signature){
+      for(const a of signature.arms){
+        reachHand(a.side,model.localToWorld(new THREE.Vector3(...a.target)),signature.weight);
+        const held=signature.props.find(p=>p.side===a.side);
+        orientRigGrip(model,a.side,signature.weight,held?.grip??"grasp",bone=>{if(!overlay.has(bone))overlay.set(bone,bone.quaternion.clone());},cachedJoint);
+      }
+      characterProps?.apply(model,signature,cachedJoint);
+    }
     else characterProps?.hide();
     if(wardrobe?.fitted&&base==="Sitting"&&!studioActive){
       const protectedSides=activity?.phase==="inspect"?(activity.kind==="fire"?["Left","Right"]:activity.kind==="coffee"?["Right"]:[]):[];
       clearSeatedSleeves(model,currentSpirit,protectedSides,bone=>{if(!poseOverlay.has(bone))poseOverlay.set(bone,bone.quaternion.clone());});
     }
-    fingers?.update(fingerTargets({kind:activity?.kind,phase:activity?.phase,holdingCup:!!pendingCup,holdingSignature:signature?.weight>.2?signature.props.map(p=>p.side):null,rummaging:possession?.phase==="rummage",talking:state==="talking"||recordingSpeaking(),time:studioActive?studioPreview?.time:t}),dt,bone=>{if(!poseOverlay.has(bone))poseOverlay.set(bone,bone.quaternion.clone());},studioActive);
+    fingers?.update(fingerTargets({kind:activity?.kind,phase:activity?.phase,holdingCup:!!pendingCup,holdingSignature:signature?.weight>.2?signature.props:null,rummaging:possession?.phase==="rummage",talking:state==="talking"||recordingSpeaking(),time:studioActive?studioPreview?.time:t}),dt,bone=>{if(!poseOverlay.has(bone))poseOverlay.set(bone,bone.quaternion.clone());},studioActive);
     updateCupAfterPose();
   }
   // Sound follows Bob's distance from his fire, independent of speech/jaw.

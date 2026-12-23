@@ -34,7 +34,7 @@ test("each original reach eases in and out, uses declared props and has finite s
    assert.deepEqual(a.props.map(p=>p.name),r.props);
    assert.ok(a.weight>=0&&a.weight<=1);
    for(const p of a.props)assert.ok(p.scale>=0&&p.scale<=1);
-   for(const {target:[x,y,z]} of a.arms)assert.ok(Math.abs(x)<.35&&y>.8&&y<1.5&&z>.2&&z<.5);
+   for(const {target:[x,y,z]} of a.arms)assert.ok(Math.abs(x)<.35&&y>.8&&y<1.56&&z>.2&&z<.5);
   }
   assert.ok(sampleSignature(kind,0).props.every(p=>p.scale===0));
   assert.ok(sampleSignature(kind,1).props.every(p=>p.scale===0));
@@ -72,4 +72,58 @@ test("nine embedded prop models load, have physical dimensions, track actor hand
  model.position.x=2;props.apply(model,sampleSignature("compass-check",.3),lookup);
  assert.ok(Math.abs(compass.position.x-start.x-2)<1e-6);
  props.apply(model,sampleSignature("compass-check",1),lookup);assert.deepEqual(props.visible(),[]);
+});
+
+test("actual shipped rig rehearses all signatures, palms orient, and held geometry stays above ground",async()=>{
+ const {loadPackedRig}=await import("../src/rig-loader.js");
+ const {reachRigHand,orientRigGrip}=await import("../src/reach.js");
+ const {rigidifyFingers,createFingerArticulation}=await import("../src/fingers.js");
+ const {createWardrobe}=await import("../src/wardrobe.js");
+ const url=new URL("../models/",import.meta.url),bytes=await loadPackedRig(url,()=>{},async u=>new Response(fs.readFileSync(new URL(u))));
+ const rig=await new GLTFLoader().parseAsync(bytes,"");
+ const geometry=async name=>{
+  const raw=gunzipSync(Buffer.concat(manifest[name].parts.map(p=>fs.readFileSync(new URL(p.name,url)))));
+  const l=raw.readUInt32LE(12),doc=JSON.parse(raw.toString("utf8",20,20+l));
+  for(const o of doc.materials??[]){delete o.extensions;delete o.normalTexture;delete o.occlusionTexture;delete o.emissiveTexture;if(o.pbrMetallicRoughness){delete o.pbrMetallicRoughness.baseColorTexture;delete o.pbrMetallicRoughness.metallicRoughnessTexture;}}
+  delete doc.textures;delete doc.images;delete doc.samplers;
+  const j=Buffer.from(JSON.stringify(doc)),pad=(4-j.length%4)%4,b=Buffer.concat([Buffer.alloc(20),j,Buffer.alloc(pad,32),raw.subarray(20+l)]);
+  raw.copy(b,0,0,20);b.writeUInt32LE(b.length,8);b.writeUInt32LE(j.length+pad,12);
+  return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),"");
+ };
+ const [cloth,gltf]=await Promise.all([geometry("wardrobe"),geometry("characterProps")]);
+ const root=rig.scene,model=new THREE.Group(),scene=new THREE.Scene();model.add(root);scene.add(model);model.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(root),k=1.8/(b.max.y-b.min.y);
+ root.scale.multiplyScalar(k);root.position.set(-(b.max.x+b.min.x)*.5*k,-b.min.y*k,-(b.max.z+b.min.z)*.5*k);model.updateMatrixWorld(true);
+ const joint=n=>model.getObjectByName("mixamorig"+n);
+ rigidifyFingers(model);const fingers=createFingerArticulation(model),ward=createWardrobe(model,joint("Head"),cloth),props=createCharacterProps(scene,gltf);assert.ok(ward.fitted);
+ const mixer=new THREE.AnimationMixer(model),idle=mixer.clipAction(rig.animations.find(c=>c.name==="Idle"));
+ let worst=0,broomFloor=Infinity;
+ for(const [kind,r] of Object.entries(SIGNATURE_ROUTINES)){
+  ward.set(r.owner);
+  for(const p of [0,.12,.22,.28,.38,.5,.62,.72,.8,.9,1]){
+   mixer.stopAllAction();idle.reset().play();mixer.setTime(.01);model.updateMatrixWorld(true);
+   const frame=sampleSignature(kind,p);
+   for(const a of frame.arms){
+    reachRigHand(model,a.side,model.localToWorld(new THREE.Vector3(...a.target)),frame.weight,()=>{},joint);
+    orientRigGrip(model,a.side,frame.weight,frame.props.find(v=>v.side===a.side)?.grip??"grasp",()=>{},joint);
+    if(frame.weight>.99){
+     const error=joint(a.side+"Hand").getWorldPosition(new THREE.Vector3()).distanceTo(model.localToWorld(new THREE.Vector3(...a.target)));
+     worst=Math.max(worst,error);assert.ok(error<.14,kind+" wrist reach "+error);
+    }
+   }
+   props.apply(model,frame,joint);fingers.update(fingerTargets({holdingSignature:frame.props}),.1,()=>{},true);scene.updateMatrixWorld(true);
+   for(const prop of frame.props.filter(v=>v.scale>.99)){
+    const obj=scene.getObjectByName(prop.name),box=new THREE.Box3().setFromObject(obj,true);
+    assert.ok(box.min.y>-.055,kind+" through floor "+box.min.y);
+    if(prop.name==="Broom")broomFloor=Math.min(broomFloor,box.min.y);
+    // Palm-to-held-object bounding distance; visual check separately covers
+    // interiors and exact finger surfaces.
+    const palm=joint(prop.side+"HandIndex1").getWorldPosition(new THREE.Vector3());
+    assert.ok(box.distanceToPoint(palm)<.075,kind+" detached "+box.distanceToPoint(palm));
+   }
+   if(p===0||p===1)assert.equal(props.visible().length,0);
+  }
+ }
+ assert.ok(broomFloor<.10,"broom should reach ground");
+ assert.ok(worst<.14);
 });

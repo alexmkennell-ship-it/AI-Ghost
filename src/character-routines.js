@@ -21,28 +21,28 @@ export function sampleSignature(kind,progress){
  const phase=Math.PI*2*p,osc=Math.sin(phase*2);
  const right=(x,y,z)=>({side:"Right",target:[x,y,z]});
  const left=(x,y,z)=>({side:"Left",target:[x,y,z]});
- const prop=(name,side,offset,rotation=[0,0,0],visibility=1)=>({name,side,offset,rotation,visibility});
+ const prop=(name,side,offset,rotation=[0,0,0],visibility=1)=>({name,side,offset,rotation,visibility,grip:["Compass","Cards","Coins","Nuggets"].includes(name)?"palm":"grasp"});
  let arms=[],props=[],look=[.22,0];
  switch(kind){
   case "shoe-check":
-   arms=[right(-.19,1.12,.38)];props=[prop("Horseshoe","Right",[0,.02,.05],[.2,phase*.14,osc*.35])];break;
+   arms=[right(-.19,1.12,.38)];props=[prop("Horseshoe","Right",[.052,.025,.025],[.2,phase*.14,osc*.35])];break;
   case "coffee-pot": case "tea-pot":
-   arms=[right(-.25,1.04,.39),left(.15,1.12,.38)];props=[prop("CoffeePot","Right",[.065,-.035,.04],[0,.22,osc*.14])];break;
+   arms=[right(-.25,1.04,.39),left(.005,1.115,.40)];props=[prop("CoffeePot","Right",[.085,-.02,.025],[0,Math.PI+.10,osc*.14])];break;
   case "compass-check":
-   arms=[right(-.16,1.14,.37),left(.16,1.08,.37)];props=[prop("Compass","Right",[.015,.045,.05],[.06,osc*.2,0])];look=[.32,0];break;
+   arms=[right(-.16,1.14,.37),left(.015,1.16,.39)];props=[prop("Compass","Right",[.008,.045,.025],[.06,osc*.2,0])];look=[.32,0];break;
   case "lookout":
-   arms=[right(-.12,1.43,.32),left(.12,1.35,.42)];props=[prop("Spyglass","Right",[.025,.035,.10],[.06,Math.PI+osc*.27,0])];look=[-.04,osc*.25];break;
+   arms=[right(-.095,1.50,.28),left(-.005,1.465,.47)];props=[prop("Spyglass","Right",[.025,.035,.085],[.06,Math.PI+osc*.18,0])];look=[-.04,osc*.25];break;
   case "specimen":
-   arms=[right(-.18,1.33,.36),left(.11,1.12,.38)];props=[prop("Magnifier","Right",[.075,.04,.055],[1.05,Math.PI,.10+osc*.12]),prop("Nuggets","Left",[0,.035,.04])];look=[.28,.12];break;
+   arms=[right(-.18,1.33,.36),left(.11,1.12,.38)];props=[prop("Magnifier","Right",[.075,.04,.055],[1.05,Math.PI,.10+osc*.12]),prop("Nuggets","Left",[0,.026,.022])];look=[.28,.12];break;
   case "sweep":
-   arms=[right(-.18+.13*osc,.89,.35),left(.08+.10*osc,1.17,.31)];
+   arms=[right(-.18+.13*osc,.91,.35),left(-.16+.16*osc,1.145,.35)];
    props=[prop("Broom","Right",[0,-.29,.04],[Math.PI+.08,0,osc*.16])];look=[.32,osc*.18];break;
   case "card-trick":
-   arms=[right(-.16,1.11+.10*osc,.39),left(.18,1.11-.08*osc,.40)];
-   props=[prop("Cards","Right",[.03,.04,.045],[.2,osc*.50,osc*.30])];look=[.13,osc*.17];break;
+   arms=[right(-.16,1.11+.10*osc,.39),left(.22+.035*osc,1.13-.05*osc,.47)];
+   props=[prop("Cards","Right",[.015,.032,.025],[.2,osc*.50,osc*.30])];look=[.13,osc*.17];break;
   case "coin-trick":
-   arms=[right(-.18,1.09+.11*osc,.40),left(.17,1.10-.10*osc,.38)];
-   props=[prop("Coins","Right",[0,.035,.05],[0,0,0],1-smooth((p-.35)/.09)*smooth((.66-p)/.09))];look=[.12,-osc*.25];break;
+   arms=[right(-.18,1.09+.11*osc,.40),left(.23,1.12-.08*osc,.46)];
+   props=[prop("Coins","Right",[0,.026,.02],[0,0,0],1-smooth((p-.35)/.09)*smooth((.66-p)/.09))];look=[.12,-osc*.25];break;
  }
  // Props materialize gently as a spirit starts the trick and vanish with the
  // reverse ease. No world-space prop is left behind on possession or exit.

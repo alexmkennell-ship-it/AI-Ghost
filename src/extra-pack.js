@@ -164,7 +164,7 @@ export default {
     "sha256": "fb44aa591f2db7c084ecb66d1b25f745c748bd11ffbc99531e599e5979075986"
   },
   "characterProps": {
-    "bytes": 1815960,
+    "bytes": 1632536,
     "parts": [
       {
         "name": "character-props.glb.gz.part01",
@@ -176,9 +176,9 @@ export default {
       },
       {
         "name": "character-props.glb.gz.part03",
-        "bytes": 241381
+        "bytes": 70561
       }
     ],
-    "sha256": "5fa781fdd7c727531d5686c2bc0383a5f090b4564af1b49b130617d4afb273d8"
+    "sha256": "3d253ed05e368f6b0df0df6c931bc8a226be0a41b29ff555b3d69f42ee5a367a"
   }
 };

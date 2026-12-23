@@ -148,3 +148,8 @@ and local-only traffic with Chromium; `tests/chair_browser.py` verifies
 the complete coffee route. This release was checked using offline Blender
 renders and triangle intersections; a live WebGL browser check remains
 pending on a browser-capable environment.
+
+## v1.4.8 draft — character prop verification and voice tone
+- Nine spirit-only routines use the actual normalized rig and fitted wardrobe; four new idle styles plus Bob's camp idle are generated locally. Real wrist and anatomical palm orientation supplement the two-bone arm reach. The horseshoe, coffee pot and spyglass are separated from their decorative source stands; broom and spyglass use closer two-handed reaches. Coin/cards/compass/nuggets sit on the upward palm. In-progress props remain local and are hidden at activity endpoints and projection exit.
+- Offline Node/Three rig rehearsal loads the shipped GLBs, tests all nine poses at eleven points including both endpoints, checks wrist reach, floor and held-prop bounds. Blender geometry-only inspection rendered each active routine, reviewed both the initial and revised grip layouts. This is not a texture-complete or interactive browser check; exact finger/cloth and moving-scene mesh intersections remain possible. Browser WebGL verification is pending.
+- Live TTS now applies the original spirit semitone pitch in Web Audio and compensates the upstream generation speed so cadence is preserved. Non-Bob thinking fillers no longer use Bob's slang, and a missing visitor's local recording doesn't substitute Bob's take. The completed older prerecorded banks are unchanged; revised accent auditions were separately generated for user approval (five paid samples only). No new automatic paid routes are enabled.

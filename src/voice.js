@@ -1,7 +1,8 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.8";
+import {cloudChatPayload} from "./voice-profile.js?v=1.4.8";
+import {liveVoicePlan} from "./voice-tone.js?v=1.4.8";
 
 import dialogueBank from "./world-dialogue-data.js?v=1.4.8";
 import idleBank from "./idle-dialogue-data.js?v=1.4.8";
@@ -139,7 +140,7 @@ let queue = Promise.resolve();
 export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
   // Explicit opt-in only. Idle lines never request paid speech.
   cloud=!!cloud && cloudAllowed;
-  const pending = cloud && ctx && text ? fetchTTS(text,spirit).catch((e) => e) : null;
+  const pending = cloud && ctx && text ? fetchTTSClip(text,spirit).catch((e) => e) : null;
   const run = () => (cloud ? speakNow(text, onStart, pending,spirit) : speakLocal(text,onStart,spirit)).catch((e) => console.warn("speak failed", e));
   queue = queue.then(run, run);
   return queue;
@@ -149,12 +150,13 @@ export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
 // Keep the existing working proxy. Prefer the original Cedar voice; old
 // proxies may reject it. Only retry a clear unsupported-voice client error,
 // not a timeout, API quota failure, or a successful but malformed reply.
-export async function fetchTTS(text,spirit="bob") {
+async function fetchTTSClip(text,spirit="bob") {
   if(!cloudAllowed)throw new Error("Cloud speech disabled in projection mode");
-  const send=compatible=>fetch(`${WORKER_URL}/tts`,{
+  let plan;
+  const send=compatible=>{plan=liveVoicePlan(text,compatible,spirit);return fetch(`${WORKER_URL}/tts`,{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify(voiceRequest(text,compatible,spirit)),
-  });
+    body:JSON.stringify(plan.request),
+  });};
   let r=await send(false);
   if(!r.ok&&(r.status===400||r.status===422)){
     const detail=await r.text();
@@ -162,13 +164,14 @@ export async function fetchTTS(text,spirit="bob") {
     else throw new Error(`TTS ${r.status}`);
   }
   if(!r.ok)throw new Error(`TTS ${r.status}`);
-  return r.arrayBuffer();
+  return {data:await r.arrayBuffer(),playbackRate:plan.playbackRate};
 }
+export async function fetchTTS(text,spirit="bob"){return (await fetchTTSClip(text,spirit)).data;}
 
 // Stored phrases work even on browsers that expose no local speech-synthesis
 // voice (notably some iPhones). No microphone or extra API request is involved.
 async function speakLocal(text,onStart,spirit){
-  const take=idleBank.lines[spirit]?.[text]??idleBank.lines.bob[text];
+  const take=idleBank.lines[spirit]?.[text];
   const token=recordingToken;
   if(take && await playRecording("idle-dialogue.mp3",{...take,onStart:()=>onStart?.(text)}))return;
   if(token!==recordingToken)return;
@@ -176,12 +179,12 @@ async function speakLocal(text,onStart,spirit){
 }
 async function speakNow(text, onStart, pending,spirit) {
   if (!text) return;
-  let buf = null;
+  let buf = null,playbackRate=1;
   try {
     if (!ctx || !pending) throw new Error("audio locked");
-    const data = await pending;
-    if (data instanceof Error) throw data;
-    buf = await ctx.decodeAudioData(data);
+    const clip = await pending;
+    if (clip instanceof Error) throw clip;
+    buf = await ctx.decodeAudioData(clip.data);playbackRate=clip.playbackRate;
   } catch (e) {
     console.warn("TTS unavailable, using browser voice:", e.message);
     return browserVoice(text, onStart, true,spirit);
@@ -191,6 +194,7 @@ async function speakNow(text, onStart, pending,spirit) {
   await new Promise((resolve) => {
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value=playbackRate;
     src.connect(analyser);
     src.onended = resolve;
     src.start();
