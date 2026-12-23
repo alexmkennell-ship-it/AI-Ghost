@@ -65,7 +65,8 @@ export function createFingerArticulation(model){
  };
 }
 const open={curl:[.08,.05,.08],weight:.9},grip={curl:[.78,.83,.9],weight:.92};
-export function fingerTargets({kind,phase,holdingCup,rummaging,talking,time=0}){
+export function fingerTargets({kind,phase,holdingCup,holdingSignature,rummaging,talking,time=0}){
+ if(holdingSignature?.length)return ["Left","Right"].map(side=>holdingSignature.some(p=>p===side||p.side===side)?(holdingSignature.some(p=>p.side===side&&p.grip==="palm")?{curl:[.28,.22,.24],weight:.85}:grip):open);
  if(holdingCup)return [null,grip];
  if(rummaging){const flex=.45+.25*Math.sin(time*4);return [{curl:[.3,flex,flex],weight:.8},grip];}
  if(phase==="inspect"){

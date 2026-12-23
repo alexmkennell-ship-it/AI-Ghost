@@ -67,6 +67,12 @@ test("idle scans the scene and moves his hand without stepping, and coat fold re
  const first=sample("Camp Idle",0),head=model.getObjectByName("mixamorigHead"),q=head.getWorldQuaternion(new THREE.Quaternion()),hand=first("RightHand"),foot=first("RightFoot");
  const later=sample("Camp Idle",.25);
  assert.ok(q.angleTo(head.getWorldQuaternion(new THREE.Quaternion()))>.3);assert.ok(hand.distanceTo(later("RightHand"))>.12);assert.ok(foot.distanceTo(later("RightFoot"))<.002);
+ for(const name of ["Mercer Idle","Ashcroft Idle","Addie Idle","Silas Idle"]){
+  const initial=sample(name,0),wrist=initial("RightHand"),foot=initial("RightFoot");
+  const action=sample(name,.25);
+  assert.ok(wrist.distanceTo(action("RightHand"))>.10,name);
+  assert.ok(foot.distanceTo(action("RightFoot"))<.002,name);
+ }
  sample("Chair Sitting",.5);
  let coat;model.traverse(m=>{if(m.isSkinnedMesh&&/^Tobacco leather/.test(m.material.name))coat=m;});
  assert.ok(coat);const count=coat.geometry.index.count,original=coat.geometry.attributes.position;

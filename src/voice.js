@@ -1,12 +1,15 @@
 // Voice: talking to the worker, playing Bob's TTS with a live loudness meter,
 // and listening through the browser's speech recognition.
 
-import {cloudChatPayload,voiceRequest} from "./voice-profile.js?v=1.4.7";
+import {cloudChatPayload} from "./voice-profile.js?v=1.4.8";
+import {liveVoicePlan} from "./voice-tone.js?v=1.4.8";
+import {connectVoiceMix,tuningFor} from "./voice-tuning.js?v=1.4.8";
 
-import dialogueBank from "./world-dialogue-data.js?v=1.4.7";
-import idleBank from "./idle-dialogue-data.js?v=1.4.7";
-import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.7";
-import {SPIRITS} from "./spirits.js?v=1.4.7";
+import dialogueBank from "./world-dialogue-data.js?v=1.4.8";
+import idleBank from "./idle-dialogue-data.js?v=1.4.8";
+import archiveTuning from "./archive-tuning-data.js?v=1.4.8";
+import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.8";
+import {SPIRITS} from "./spirits.js?v=1.4.8";
 
 export const WORKER_URL = "https://ghostaiv1.alexmkennell.workers.dev";
 
@@ -121,7 +124,7 @@ export async function ask(prompt,spirit="bob") {
     } else {
       reply = (await r.text()).trim();
     }
-    reply = reply || "Well shoot, reckon I'm tongue-tied.";
+    reply = reply || "I’m not quite sure what to say to that.";
     if(epoch===historyEpoch)rememberLocalTurn(prompt,reply);
     return reply;
   } finally {
@@ -139,7 +142,7 @@ let queue = Promise.resolve();
 export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
   // Explicit opt-in only. Idle lines never request paid speech.
   cloud=!!cloud && cloudAllowed;
-  const pending = cloud && ctx && text ? fetchTTS(text,spirit).catch((e) => e) : null;
+  const pending = cloud && ctx && text ? fetchTTSClip(text,spirit).catch((e) => e) : null;
   const run = () => (cloud ? speakNow(text, onStart, pending,spirit) : speakLocal(text,onStart,spirit)).catch((e) => console.warn("speak failed", e));
   queue = queue.then(run, run);
   return queue;
@@ -149,12 +152,13 @@ export function speak(text, onStart, { cloud = false, spirit="bob" } = {}) {
 // Keep the existing working proxy. Prefer the original Cedar voice; old
 // proxies may reject it. Only retry a clear unsupported-voice client error,
 // not a timeout, API quota failure, or a successful but malformed reply.
-export async function fetchTTS(text,spirit="bob") {
+async function fetchTTSClip(text,spirit="bob") {
   if(!cloudAllowed)throw new Error("Cloud speech disabled in projection mode");
-  const send=compatible=>fetch(`${WORKER_URL}/tts`,{
+  let plan;
+  const send=compatible=>{plan=liveVoicePlan(text,compatible,spirit);return fetch(`${WORKER_URL}/tts`,{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify(voiceRequest(text,compatible,spirit)),
-  });
+    body:JSON.stringify(plan.request),
+  });};
   let r=await send(false);
   if(!r.ok&&(r.status===400||r.status===422)){
     const detail=await r.text();
@@ -162,26 +166,28 @@ export async function fetchTTS(text,spirit="bob") {
     else throw new Error(`TTS ${r.status}`);
   }
   if(!r.ok)throw new Error(`TTS ${r.status}`);
-  return r.arrayBuffer();
+  return {data:await r.arrayBuffer(),playbackRate:plan.playbackRate};
 }
+export async function fetchTTS(text,spirit="bob"){return (await fetchTTSClip(text,spirit)).data;}
 
 // Stored phrases work even on browsers that expose no local speech-synthesis
 // voice (notably some iPhones). No microphone or extra API request is involved.
 async function speakLocal(text,onStart,spirit){
-  const take=idleBank.lines[spirit]?.[text]??idleBank.lines.bob[text];
+  const take=idleBank.lines[spirit]?.[text];
   const token=recordingToken;
   if(take && await playRecording("idle-dialogue.mp3",{...take,onStart:()=>onStart?.(text)}))return;
   if(token!==recordingToken)return;
+  if(!cloudAllowed){onStart?.(text);await wait(Math.min(4000,Math.max(1800,text.length*58)));return;}
   return browserVoice(text,onStart,true,spirit);
 }
 async function speakNow(text, onStart, pending,spirit) {
   if (!text) return;
-  let buf = null;
+  let buf = null,playbackRate=1;
   try {
     if (!ctx || !pending) throw new Error("audio locked");
-    const data = await pending;
-    if (data instanceof Error) throw data;
-    buf = await ctx.decodeAudioData(data);
+    const clip = await pending;
+    if (clip instanceof Error) throw clip;
+    buf = await ctx.decodeAudioData(clip.data);playbackRate=clip.playbackRate;
   } catch (e) {
     console.warn("TTS unavailable, using browser voice:", e.message);
     return browserVoice(text, onStart, true,spirit);
@@ -191,8 +197,9 @@ async function speakNow(text, onStart, pending,spirit) {
   await new Promise((resolve) => {
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(analyser);
-    src.onended = resolve;
+    src.playbackRate.value=playbackRate;
+    const disconnect=connectVoiceMix(ctx,src,analyser,spirit);
+    src.onended = ()=>{disconnect();resolve();};
     src.start();
   });
 }
@@ -217,8 +224,9 @@ function browserVoice(text, onStart, localOnly = true,spirit="bob") {
     u.voice=preferred.find(v=>match.test(v.name))||preferred[0]||voices.find(v=>/^en/.test(v.lang)&&match.test(v.name))||voices.find(v=>/^en/.test(v.lang))||null;
     // Never fall back to an unspecified potentially network-backed voice.
     if (!u.voice || !ctx) { begin(); setTimeout(done, est); return; }
-    u.pitch = p.localPitch;
-    u.rate = p.localRate;
+    const tuning=tuningFor(spirit);
+    u.pitch = Math.max(0,Math.min(2,p.localPitch*2**(tuning.pitch/12)));
+    u.rate = Math.max(.1,Math.min(10,p.localRate*tuning.speed));
     u.onstart = begin;
     u.onend = done;
     u.onerror = done;
@@ -312,11 +320,13 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
   if(!ctx||!(/^[a-z-]+\.mp3$/.test(file)))return false;
   const token=recordingToken;
   if(!await preparePlayback()||token!==recordingToken)return false;
-  let buf=recordedBuffers.get(file);
+  const archive=speech?archiveTuning.clips[file]:null;
+  const asset=archive?.file??file;
+  let buf=recordedBuffers.get(asset);
   try{
     if(!buf){
-      const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
-      url.searchParams.set("v","1.4.7");
+      const url=new URL(/* @vite-ignore */ "../stories/"+asset,import.meta.url);
+      url.searchParams.set("v","1.4.8");
       if(url.origin!==location.origin)throw new Error("Local recordings only");
       let data;
       const bank=banks[file];
@@ -330,11 +340,21 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
           const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
           if(hash!==bank.sha256)throw Error("Dialogue checksum mismatch");
         }
-      }else{const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");data=await response.arrayBuffer();}
+      }else{
+        const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");
+        data=await response.arrayBuffer();
+        if(archive){
+          if(data.byteLength!==archive.bytes)throw Error("Tuned archive incomplete");
+          if(globalThis.crypto?.subtle){
+            const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
+            if(hash!==archive.sha256)throw Error("Tuned archive checksum mismatch");
+          }
+        }
+      }
       buf=await ctx.decodeAudioData(data);
       // Avoid starting an asynchronous recording after projection exited.
       if(token!==recordingToken)return false;
-      recordedBuffers.set(file,buf);
+      recordedBuffers.set(asset,buf);
     }
     if(token!==recordingToken||!recordingReady())return false;
     if(!Number.isFinite(offset)||offset<0||offset>=buf.duration||(duration!==null&&(!Number.isFinite(duration)||duration<=0||offset+duration>buf.duration+.05)))return false;

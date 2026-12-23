@@ -74,7 +74,7 @@ test("director prioritizes extinguished lantern without dropping other queued ev
  assert.equal(d.next(4,true),null);
 });
 test("every listed routine is selectable; stories do not repeat within a cycle",()=>{
- assert.deepEqual(Object.keys(EVENT_RULES).sort(),["coffee","custom","fire","lantern","nap","quiet","story","thunder","tumbleweed","wildlife"]);
+ assert.deepEqual(Object.keys(EVENT_RULES).sort(),["card-trick","coffee","coffee-pot","coin-trick","compass-check","custom","fire","lantern","lookout","nap","quiet","shoe-check","specimen","story","sweep","tea-pot","thunder","tumbleweed","wildlife"]);
  const stories=["a","b","c"];const pick=createStoryPicker(stories,()=>0);
  const first=[pick(),pick(),pick()];assert.equal(new Set(first).size,3);assert.notEqual(pick(),first[2]);
 });

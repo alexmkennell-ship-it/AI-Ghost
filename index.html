@@ -112,6 +112,7 @@
     #spirits button:disabled{opacity:.5;cursor:not-allowed}
     #spirits label{display:flex;align-items:center;gap:8px;font-size:12px}
     #spirits input{accent-color:var(--ghost)}
+    #signature-controls:not([hidden]){display:grid;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
     #spirit-note{font-size:11px;color:#bfc9c5;min-height:14px}
     body.projection:not(.controls-visible) #spirits,body.studio-open #spirits{display:none!important}
     body:not(.awake):not(.projection) #spirits{display:none}
@@ -139,8 +140,8 @@
   <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
-  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.4.7</span></header>
-  <span class="version" id="projection-version">v1.4.7</span>
+  <header class="brand"><h1>Bob</h1><p>the bone cowboy</p><span class="version" id="app-version">v1.4.8</span></header>
+  <span class="version" id="projection-version">v1.4.8</span>
   <div class="status" id="status" data-s="idle"><i></i><span id="statusText">Restin'</span><span class="bg" id="bgLoad"></span></div>
 
   <button id="studio-toggle" hidden>Animation Studio</button>
@@ -149,7 +150,7 @@
   <details id="spirits" hidden><summary>Spirits · <span id="spirit-active">Bob</span></summary>
     <div class="spirit-panel"><label for="spirit-select">Summon a character</label>
       <select id="spirit-select"><option value="random">Random visitor</option><option value="mercer">Captain Mercer</option><option value="ashcroft">Dr. Ashcroft</option><option value="addie">Miss Addie</option><option value="silas">Silas Vane</option><option value="bob">Bring Bob back</option></select>
-      <button id="spirit-summon">Summon</button><label><input id="spirit-auto" type="checkbox" checked> Random possessions when idle</label><output id="spirit-note" aria-live="polite"></output><a href="https://github.com/alexmkennell-ship-it/AI-Ghost/blob/main/ASSET_CREDITS.md" target="_blank" rel="noopener" style="color:var(--bone);font-size:11px">Campsite asset credits</a></div></details>
+      <button id="spirit-summon">Summon</button><label><input id="spirit-auto" type="checkbox" checked> Random possessions when idle</label><div id="signature-controls" hidden><label for="signature-select">Try a character routine</label><select id="signature-select"></select><button id="signature-play">Play routine</button></div><output id="spirit-note" aria-live="polite"></output><a href="https://github.com/alexmkennell-ship-it/AI-Ghost/blob/main/ASSET_CREDITS.md" target="_blank" rel="noopener" style="color:var(--bone);font-size:11px">Campsite asset credits</a></div></details>
   <details id="gear" hidden><summary>Outfit</summary><fieldset aria-label="Bob’s accessories"></fieldset></details>
   <div class="captions">
     <div class="you" id="you"></div>
@@ -169,7 +170,7 @@
   <div class="gate" id="gate">
     <div>
       <h2>Bob</h2>
-      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.4.7</span></div>
+      <div class="sub">the bone cowboy <span class="version" id="gate-version">v1.4.8</span></div>
       <div id="loading">
         <div class="bar"><div id="bar"></div></div>
         <div class="msg" id="loadMsg">Diggin' him up…</div>
@@ -206,6 +207,6 @@
       if (!window.bobStarted && !window.bobFailed) bobFail("Bob's code never started. A script didn't load (check your connection, or an ad blocker blocking cdn.jsdelivr.net).");
     }, 20000);
   </script>
-  <script type="module" src="./src/main.js?v=1.4.7" onerror="bobFail('Could not load ./src/main.js')"></script>
+  <script type="module" src="./src/main.js?v=1.4.8" onerror="bobFail('Could not load ./src/main.js')"></script>
 </body>
 </html>

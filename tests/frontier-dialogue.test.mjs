@@ -10,7 +10,7 @@ import * as THREE from "three";
 import {FRONTIER_MODELS} from "../src/frontier.js";
 import {CAMP_ASSETS} from "../src/campsite.js";
 import {addProps} from "../src/props.js";
-test("70 actual stored local lines cover each persona, rotate and have valid non-overlapping offsets",()=>{
+test("88 mixed world recordings cover the shared and signature actions, rotate, and have valid non-overlapping offsets",()=>{
  const buffers=bank.parts.map(p=>{const b=readFileSync(new URL("../stories/"+p.name,import.meta.url));assert.equal(b.length,p.bytes);return b;});
  const data=Buffer.concat(buffers);assert.equal(data.length,bank.bytes);
  assert.equal(createHash("sha256").update(data).digest("hex"),bank.sha256);
@@ -20,7 +20,8 @@ test("70 actual stored local lines cover each persona, rotate and have valid non
   assert.equal(variants.length,2);const a=pick(spirit,kind),b=pick(spirit,kind),c=pick(spirit,kind);
   assert.notEqual(a.text,b.text);assert.notEqual(b.text,c.text);all.push(...variants);
  }
- assert.equal(all.length,70);
+ assert.equal(all.length,88);
+ assert.equal(bank.recordings,88);assert.equal(bank.mixVersion,"voice-lab-v1");
  for(let i=0;i<all.length;i++){
   assert.ok(all[i].duration>0&&all[i].offset+all[i].duration<=bank.duration);
   if(i)assert.ok(all[i].offset>all[i-1].offset+all[i-1].duration);

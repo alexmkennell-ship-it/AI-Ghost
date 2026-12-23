@@ -148,3 +148,67 @@ and local-only traffic with Chromium; `tests/chair_browser.py` verifies
 the complete coffee route. This release was checked using offline Blender
 renders and triangle intersections; a live WebGL browser check remains
 pending on a browser-capable environment.
+
+## v1.4.8 draft — character prop verification and voice tone
+- Nine spirit-only routines use the actual normalized rig and fitted wardrobe; four new idle styles plus Bob's camp idle are generated locally. Real wrist and anatomical palm orientation supplement the two-bone arm reach. The horseshoe, coffee pot and spyglass are separated from their decorative source stands; broom and spyglass use closer two-handed reaches. Coin/cards/compass/nuggets sit on the upward palm. In-progress props remain local and are hidden at activity endpoints and projection exit.
+- Offline Node/Three rig rehearsal loads the shipped GLBs, tests all nine poses at eleven points including both endpoints, checks wrist reach, floor and held-prop bounds. Blender geometry-only inspection rendered each active routine, reviewed both the initial and revised grip layouts. This is not a texture-complete or interactive browser check; exact finger/cloth and moving-scene mesh intersections remain possible. Browser WebGL verification is pending.
+- Live TTS now applies the original spirit semitone pitch in Web Audio and compensates the upstream generation speed so cadence is preserved. Non-Bob thinking fillers no longer use Bob's slang, and a missing visitor's local recording doesn't substitute Bob's take. The completed older prerecorded banks are unchanged; revised accent auditions were separately generated for user approval (five paid samples only). No new automatic paid routes are enabled.
+
+### Voice approval and action-driven dialogue (draft)
+- All five approved audition deliveries are now the live speech defaults. Mercer uses the rugged, conversational coastal Massachusetts Echo setting at natural pitch and speed; the four other voices retain their approved settings. Sample-specific pacing notes were generalized for arbitrary lines.
+- Every chat persona instructs the spirit to speak as itself, in first person, without referring to itself in third person or outputting stage directions. The persona knows its own routine repertoire but must not claim that an action happened unless actual scene context establishes it. Fixed sleep/wake, idle, return and error phrases use the current spirit, rather than making visitors sound like Bob or repeatedly introduce themselves.
+- `src/dialogue-lines.js` is the editable script for the 35 shared character/action pairs and nine exclusive signature actions (two variants each, 88 lines total). Dialogue starts only with the relevant action: once a held prop is visible, after the lantern is restored, after the chair reach begins, or after waking. A signature action waits to release the prop while its dialogue is active. The picker matches the new text to the exact recorded transcript. Unrecorded or rewritten lines display a timed caption until the approved voice recording is available; no mismatched archived audio or paid background speech.
+- `node scripts/voice-recording-plan.mjs` prints the complete updated world/idle recording request plan without any API activity. Regenerate the MP3 banks and manifests together only after explicit authorization for paid recording. The legacy offline builders consume the same script and are development-only; they do not reproduce the approved AI voices. Existing audio files, including the archived Cedar story takes, are unchanged.
+- Offline regression tests cover owner-only selection, dialogue phase gates, first-person prompting, voice settings, and exact transcript matching. Live WebGL/audible playback verification remains pending.
+
+### Alex's voice lab mix and one-time dialogue recording
+The exported tuning is stored in `src/voice-tuning.js` as the authoritative
+mix; do not normalize these gains independently or silently replace them with
+default voices. All values are relative to the approved voice takes:
+
+| Spirit / voice | Bass dB | Body dB | Presence dB | Treble dB | Pitch offset st | Tempo multiplier | Output dB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bob / Cedar | +10 | +10 | +10 | -7 | -0.5 | 0.90 | -2 |
+| Mercer / Echo | +8.5 | +4 | 0 | -10 | -1 | 0.95 | 0 |
+| Ashcroft / Ballad | 0 | 0 | 0 | 0 | 0 | 1.00 | 0 |
+| Addie / Coral | 0 | 0 | 0 | 0 | +0.5 | 1.05 | 0 |
+| Silas / Verse | +7.5 | +6.5 | +10 | 0 | -1 | 1.00 | 0 |
+
+Bass/treble use 150 Hz/5 kHz shelves; body/presence are 500 Hz/2.7 kHz
+peaking bands with Q=1. Offline bank mastering applies additive semitone
+shift with formant preservation and independently applies the chosen tempo
+multiplier. The gain follows EQ with compression and a -2 dBFS limiter for
+headroom. The browser voice lab uses Web Audio compression; the offline
+FFmpeg compressor and formant-preserving time stretch approximate the lab's
+processing rather than exactly duplicating browser DSP. In live cloud speech
+we precompensate the generation speed for Web Audio playback pitch and apply
+the same EQ/gain/compression chain, so cadence is targeted but live pitch/timbre
+can differ slightly from mastered takes. Native speech-synthesis fallback can
+only approximate pitch and speed (not EQ).
+
+The 165 approved requests are recorded once, not generated dynamically
+during projection. Run `node scripts/voice-recording-plan.mjs` to produce the
+canonical requests; it makes no network calls. Keep the private raw masters,
+plan, and per-request receipts for future mix changes. The offline tool
+`python scripts/render-tuned-dialogue.py JOB_DIR STAGING_DIR` verifies that
+the request script and receipts match the source, processes the raw clips,
+validates the decoded segments, and creates both replacement MP3 banks and
+the corresponding manifests together. No further speech credit is needed to
+adjust EQ, pitch, speed, or gain using these saved raw masters. Update the
+manifests and every part as one atomic Git change.
+
+The twelve active original Cedar voice takes/bedtime stories also receive
+separate tuned copies, so the source recordings and their provenance are
+retained. The player verifies the mixed archive bytes and hash before use.
+The original unused wave excuses and thunder ambience remain untouched.
+
+
+Recording verification: all 165 initial authorized speech requests and one
+authorized retry completed at the HTTP level. Both takes of Addie "Hmm…"
+were effectively silent (the retry peaked at -90.3 dBFS). Her existing audible
+filler was reused and processed with the new mix. Both rejected sources and
+receipts are retained privately; the effective plan marks that one take as reused.
+No further paid requests were made.
+The two final banks contain 88 world and 77 idle audible lines (164 newly
+recorded plus one reused). All decoded segments and checksums passed the offline
+checks. Full live 3D playback could not be tested because the preview timed out.

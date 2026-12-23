@@ -5,25 +5,19 @@ import json,subprocess,tempfile,hashlib,wave
 from pathlib import Path
 from array import array
 repo=Path(__file__).resolve().parents[1]
-# Read the source phrases themselves, so edited arrival lines cannot diverge.
-spirits=json.loads(subprocess.check_output(['node','--input-type=module','-e','import {SPIRITS} from "./src/spirits.js"; console.log(JSON.stringify(SPIRITS));'],cwd=repo))
-s=(repo/'src/bob.js').read_text()
-import re
-def quoted(block):
- return re.findall(r'"([^"\n]+)"',block)
-common=quoted(s.split('const FILLERS = [',1)[1].split('];',1)[0])+[
- "Yee-haw! You hollered, partner?", "Reckon I'll catch me a bone nap…", "Huh? Oh! Mornin', partner.",
- "Dang. Lost my line to the other side for a second there. Try me again?"]
-bob=[]
-for block in re.findall(r'lines: \[([^\]]+)\]',s.split('const SKITS = [',1)[1].split('const STORIES',1)[0]):bob+=quoted(block)
-bob+=quoted(s.split('const STORIES = [',1)[1].split('];',1)[0])+quoted(s.split('const RETURN_LINES = [',1)[1].split('];',1)[0])
+# Legacy development voice builder; never use for approved release voices.
+# Pull from the same canonical request plan as the future AI recording job.
+plan=json.loads(subprocess.check_output(['node','scripts/voice-recording-plan.mjs'],cwd=repo))
+lines={}
+for request in plan:
+ if request['bank']=='idle': lines.setdefault(request['spirit'],[]).append(request['text'])
 profiles={"bob":("awb",.89,.94),"mercer":("rms",.83,.88),"ashcroft":("awb",1.12,1.05),"addie":("slt",1.02,.96),"silas":("rms",1.10,1.05)}
 rate=24000;bank=bytearray();index={}
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp)
- for spirit,profile in spirits.items():
+ for spirit,texts in lines.items():
   voice,pitch,speed=profiles[spirit];index[spirit]={}
-  for text in dict.fromkeys(common+profile['lines']+(bob if spirit=='bob' else [])):
+  for text in texts:
    f=tmp/'line.txt';f.write_text(text)
    pcm=subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i',f'flite=textfile={f}:voice={voice}','-af',f'aresample={rate},asetrate={round(rate*pitch)},aresample={rate},atempo={speed/pitch:.4f},highpass=f=85,lowpass=f=6200','-f','s16le','-ar',str(rate),'-ac','1','-'])
    samples=array('h');samples.frombytes(pcm);assert samples
