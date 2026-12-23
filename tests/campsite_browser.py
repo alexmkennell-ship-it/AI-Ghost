@@ -27,7 +27,7 @@ try:
   page.wait_for_function('window.bobProjection.snapshot().activity==="coffee"',timeout=30000)
   print('COFFEE ROUTINE',snap(),flush=True)
   page.wait_for_function('window.bobProjection.snapshot().props.cupHeld',timeout=80000)
-  s=snap();print('CUP GRABBED',s,flush=True);assert s['clip']=='Sitting'
+  s=snap();print('CUP GRABBED',s,flush=True);assert s['clip']=='Chair Sitting'
   page.wait_for_function('window.bobProjection.snapshot().props.coffeeSpill===1',timeout=30000)
   print('SIP AND SPILL',snap(),flush=True)
   page.screenshot(path=str(repo.parent/'Bob_Coffee_Break.png'),timeout=60000)

@@ -69,7 +69,7 @@ test('rocking chair route goes around to its open front before backing in',()=>{
  const nav=chairRoute(start,seat,yaw,boxes);
  assert.ok(nav);assert.ok(nav.path.length>=2);
  assert.ok(nav.entry[0]>boxes[0].maxX);assert.ok(Math.abs(nav.entry[1]-seat[1])<1e-9);
- assert.ok(Math.abs(nav.near[0]-seat[0]-.27)<1e-9);
+ assert.ok(Math.abs(nav.near[0]-seat[0]-.55)<1e-9);
  let prev=start;for(const p of nav.path){assert.ok(clearSegment(prev,p,boxes));prev=p;}
  assert.ok(clearSegment(nav.entry,seat,boxes.filter(b=>b.id!=='chair')));
  assert.equal(chairRoute(start,seat,yaw,[...boxes,padBox('blocking-crate',1.51,1.84,.1,.26)]),null);

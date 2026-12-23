@@ -1,12 +1,13 @@
+import {fitRockingChair} from "./motion.js";
 // Set dressing: campfire, hanging lantern, saguaros, cow skull, tumbleweed.
 // Blender campsite geometry with local animated lights, wildlife and particles.
 import * as THREE from "three";
-import {padBox,physicalConflicts,chooseClearLane} from "./navigation.js?v=1.4.6";
+import {padBox,physicalConflicts,chooseClearLane} from "./navigation.js?v=1.4.7";
 
 import {cowSkull} from "./cow-skull.js";
-import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.6";
-import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.6";
-import {costumeTrunk} from "./wardrobe.js?v=1.4.6";
+import {extraWorld,loadExtra} from "./extra-assets.js?v=1.4.7";
+import {frontierTemplates,installFrontierScenery} from "./frontier.js?v=1.4.7";
+import {costumeTrunk} from "./wardrobe.js?v=1.4.7";
 
 // Rack ridge top is .535 m; the underside of the saddle seat is .154 m.
 const SADDLE_SEAT_HEIGHT = .376;
@@ -79,7 +80,7 @@ export function addProps(scene) {
     flash.intensity=elapsed>=0&&elapsed<.35? .95*Math.sin(Math.PI*elapsed/.35):0;
     if(weatherEnabled && t>nextOutage){lantern.extinguish();events.push("lantern");nextOutage=t+95+Math.random()*90;}
   });
-  ticks.push(fire.tick, lantern.tick, weed.tick,(_,dt)=>extras.tick(dt));
+  ticks.push(fire.tick, lantern.tick, weed.tick,(_,dt)=>extras.tick(dt,[...obstacles(),...(actor?[actor]:[])],extras.resident?null:lane(-3.2,3.2,[1.75,2.2,2.8,3.4])));
   let wildlifeCount=0;
   function replaceFrontierCamp(){
     if(!frontierPack||!campsite||frontierCamp)return;
@@ -145,7 +146,7 @@ export function addProps(scene) {
       const saddle=pack.Saddle;saddle.position.set(0,SADDLE_SEAT_HEIGHT,0);saddle.rotation.set(0,0,0);
       saddle.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
       rack.add(saddle);
-      track("chair",place("RockingChair",.88,0,.18,Math.PI/2));
+      const rocker=track("chair",place("RockingChair",.88,0,.18,Math.PI/2));fitRockingChair(rocker);
       // Scenery models are optional so an old pack remains a complete fallback.
       if(pack.CowSkull){skull.clear();skull.add(pack.CowSkull);}
       if(pack.SaguaroA&&pack.SaguaroB){
@@ -174,7 +175,7 @@ export function addProps(scene) {
     },
     obstacles(){return obstacles().map(b=>({...b}));},
     conflicts(){return physicalConflicts(obstacles());},
-    setActor(x,z,wide=false){actor={id:"bob",minX:x-(wide?1.13:.37),maxX:x+(wide?1.13:.37),minZ:z-(wide?.48:.37),maxZ:z+(wide?.65:.37)};},
+    setActor(x,z,wide=false){actor={id:"bob",minX:x-(wide?1.13:.37),maxX:x+(wide?1.13:.37),minZ:z-(wide?.48:.37),maxZ:z+(wide?1.02:.37)};},
     fireAudioAt(x,z){return {distance:Math.hypot(x-fire.group.position.x,z-fire.group.position.z),heat:fire.heat};},
     available(kind){return kind!=="coffee"||campsite;},
     openTrunk(on){trunk.setOpen(on);},
@@ -197,7 +198,7 @@ export function addProps(scene) {
       if (kind === "fire") return fire.group.position.clone().add(new THREE.Vector3(0, .72, 0));
       if (kind === "lantern") return lantern.group.localToWorld(new THREE.Vector3(-.32,1.30,0));
       if (kind === "weed" && weed.group.visible) return weed.group.position.clone();
-      if (kind === "wildlife" && extras.active) return extras.target();
+      if (kind === "wildlife" && extras.resident && (extras.active||!animal.group.visible)) return extras.target();
       if (kind === "wildlife" && animal.group.visible) return animal.group.position.clone().add(new THREE.Vector3(0,.3,0));
       if (kind === "sky") return new THREE.Vector3(-5,5,-6);
       if (kind === "coffee" && campsite) return coffeeGrip();

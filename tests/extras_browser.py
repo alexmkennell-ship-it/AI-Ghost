@@ -30,6 +30,8 @@ try:
   print('PECK',s(),flush=True)
   page.wait_for_function("window.bobProjection.snapshot().props.extras.chickenPhase==='walk-out'",timeout=120000)
   page.wait_for_function("!window.bobProjection.snapshot().props.extras.chickenActive",timeout=120000)
+  assert s()['props']['extras']['chickenResident'], 'resident chicken should remain after wildlife event'
+  assert s()['props']['extras']['horseAnimated'], 'horse has animated joints'
   assert not errors,errors
   assert not [u for u in requests if 'workers.dev' in u or 'openai.com' in u]
   print('PASS', warnings,flush=True)

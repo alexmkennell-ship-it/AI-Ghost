@@ -1,3 +1,4 @@
+import {CHAIR_APPROACH} from "./motion.js";
 // A small visibility-graph planner in campsite X/Z coordinates. All colliders
 // include clearance for Bob's torso; a seat may be entered ONLY while sitting.
 export const CLEARANCE=.22;
@@ -66,9 +67,10 @@ export function chairRoute(start,seat,yaw,boxes){
   const tx=dx>.001?(chair.maxX-seat[0])/dx:dx<-.001?(chair.minX-seat[0])/dx:Infinity;
   const tz=dz>.001?(chair.maxZ-seat[1])/dz:dz<-.001?(chair.minZ-seat[1])/dz:Infinity;
   const distance=Math.min(tx,tz)+.075;
-  if(!Number.isFinite(distance)||distance<.29)return null;
+  if(!Number.isFinite(distance)||distance<CHAIR_APPROACH+.025)return null;
   const entry=[seat[0]+dx*distance,seat[1]+dz*distance];
-  const near=[seat[0]+dx*.27,seat[1]+dz*.27];
+  const nearDistance=CHAIR_APPROACH;
+  const near=[seat[0]+dx*nearDistance,seat[1]+dz*nearDistance];
   if(!clearSegment(entry,seat,other))return null;
   const path=planRoute(start,entry,boxes);
   return path?{entry,near,path,yaw}:null;
@@ -107,7 +109,7 @@ export function checkedRouteStep(start,route,boxes,step){
 export function napRoute(start,preferred,boxes){
  const candidates=[preferred,[0,1.6],[-1.5,1.7],[1,2.15],[-1.6,2.3],[0,2.8]];
  for(const p of candidates){
-  const envelope={minX:p[0]-1.13,maxX:p[0]+1.13,minZ:p[1]-.48,maxZ:p[1]+.65};
+  const envelope={minX:p[0]-1.13,maxX:p[0]+1.13,minZ:p[1]-.48,maxZ:p[1]+1.02};
   if(boxes.some(b=>boxesOverlap(envelope,physicalBox(b),-.04)))continue;
   const path=planRoute(start,p,boxes);if(path)return {path,entry:p.slice(),end:p.slice(),yaw:0};
  }
