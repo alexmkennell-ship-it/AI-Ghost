@@ -3,9 +3,11 @@
 
 import {cloudChatPayload} from "./voice-profile.js?v=1.4.8";
 import {liveVoicePlan} from "./voice-tone.js?v=1.4.8";
+import {connectVoiceMix,tuningFor} from "./voice-tuning.js?v=1.4.8";
 
 import dialogueBank from "./world-dialogue-data.js?v=1.4.8";
 import idleBank from "./idle-dialogue-data.js?v=1.4.8";
+import archiveTuning from "./archive-tuning-data.js?v=1.4.8";
 import {fireVolume,makeCrackle} from "./fire-audio.js?v=1.4.8";
 import {SPIRITS} from "./spirits.js?v=1.4.8";
 
@@ -196,8 +198,8 @@ async function speakNow(text, onStart, pending,spirit) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value=playbackRate;
-    src.connect(analyser);
-    src.onended = resolve;
+    const disconnect=connectVoiceMix(ctx,src,analyser,spirit);
+    src.onended = ()=>{disconnect();resolve();};
     src.start();
   });
 }
@@ -222,8 +224,9 @@ function browserVoice(text, onStart, localOnly = true,spirit="bob") {
     u.voice=preferred.find(v=>match.test(v.name))||preferred[0]||voices.find(v=>/^en/.test(v.lang)&&match.test(v.name))||voices.find(v=>/^en/.test(v.lang))||null;
     // Never fall back to an unspecified potentially network-backed voice.
     if (!u.voice || !ctx) { begin(); setTimeout(done, est); return; }
-    u.pitch = p.localPitch;
-    u.rate = p.localRate;
+    const tuning=tuningFor(spirit);
+    u.pitch = Math.max(0,Math.min(2,p.localPitch*2**(tuning.pitch/12)));
+    u.rate = Math.max(.1,Math.min(10,p.localRate*tuning.speed));
     u.onstart = begin;
     u.onend = done;
     u.onerror = done;
@@ -317,10 +320,12 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
   if(!ctx||!(/^[a-z-]+\.mp3$/.test(file)))return false;
   const token=recordingToken;
   if(!await preparePlayback()||token!==recordingToken)return false;
-  let buf=recordedBuffers.get(file);
+  const archive=speech?archiveTuning.clips[file]:null;
+  const asset=archive?.file??file;
+  let buf=recordedBuffers.get(asset);
   try{
     if(!buf){
-      const url=new URL(/* @vite-ignore */ "../stories/"+file,import.meta.url);
+      const url=new URL(/* @vite-ignore */ "../stories/"+asset,import.meta.url);
       url.searchParams.set("v","1.4.8");
       if(url.origin!==location.origin)throw new Error("Local recordings only");
       let data;
@@ -335,11 +340,21 @@ export async function playRecording(file,{speech=true,onStart,offset=0,duration=
           const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
           if(hash!==bank.sha256)throw Error("Dialogue checksum mismatch");
         }
-      }else{const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");data=await response.arrayBuffer();}
+      }else{
+        const response=await fetch(url);if(!response.ok)throw new Error("Recording unavailable");
+        data=await response.arrayBuffer();
+        if(archive){
+          if(data.byteLength!==archive.bytes)throw Error("Tuned archive incomplete");
+          if(globalThis.crypto?.subtle){
+            const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
+            if(hash!==archive.sha256)throw Error("Tuned archive checksum mismatch");
+          }
+        }
+      }
       buf=await ctx.decodeAudioData(data);
       // Avoid starting an asynchronous recording after projection exited.
       if(token!==recordingToken)return false;
-      recordedBuffers.set(file,buf);
+      recordedBuffers.set(asset,buf);
     }
     if(token!==recordingToken||!recordingReady())return false;
     if(!Number.isFinite(offset)||offset<0||offset>=buf.duration||(duration!==null&&(!Number.isFinite(duration)||duration<=0||offset+duration>buf.duration+.05)))return false;

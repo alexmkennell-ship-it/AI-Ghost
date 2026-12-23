@@ -56,13 +56,16 @@ test("explicit cloud speech attempts Cedar; compatibility only on unsupported vo
  }finally{setCloudAllowed(true);globalThis.fetch=oldFetch;}
 });
 
-test("live speech applies each spirit's original semitone shift without double changing cadence",async()=>{
+test("live speech applies each spirit's approved base and user-tuned pitch/speed without double changing cadence",async()=>{
  const {liveVoicePlan}=await import("../src/voice-tone.js");
  const {SPIRITS}=await import("../src/spirits.js");
+ const {VOICE_TUNING}=await import("../src/voice-tuning.js");
  for(const [id,p] of Object.entries(SPIRITS)){
   const plan=liveVoicePlan("hello",false,id);
-  assert.equal(plan.playbackRate,2**(p.pitch/12));
-  assert.ok(Math.abs(plan.request.speed*plan.playbackRate-p.speed)<1e-9);
+  const tune=VOICE_TUNING[id];
+  assert.equal(tune.basePitch,p.pitch);assert.equal(tune.baseSpeed,p.speed);assert.equal(tune.voice,p.voice);
+  assert.equal(plan.playbackRate,2**((p.pitch+tune.pitch)/12));
+  assert.ok(Math.abs(plan.request.speed*plan.playbackRate-p.speed*tune.speed)<1e-9);
   assert.equal(plan.request.voice,p.voice);
   assert.ok(plan.request.instructions.length>30);
  }
