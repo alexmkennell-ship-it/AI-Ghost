@@ -9,6 +9,7 @@ import {frontierTemplates} from "../src/frontier.js";
 import {extraWorld} from "../src/extra-assets.js";
 import {WESTERN_ASSETS} from "../src/campsite.js";
 import {addProps} from "../src/props.js";
+import {chairSeatMark,CHAIR_SCALE} from "../src/motion.js";
 import {planRoute,seatRoute,chairRoute,padBox,physicalBox,physicalConflicts,checkedRouteStep,napRoute,chooseClearLane,clearSegment} from "../src/navigation.js";
 
 // Geometry-only load of the exact shipped assets, no browser image decoder.
@@ -39,7 +40,9 @@ test("real packed town, cabin, horse and campsite meshes have separate footprint
   assert.ok(get("frontier-CoveredWagon").minX-get("cabin").maxX>.3,"wagon separated horizontally");
   assert.deepEqual(physicalConflicts(boxes),[]);
   const layout=props.layout(),home=[0,0];
-  const chair=chairRoute(home,[layout.chair.x,layout.chair.z],Math.PI/2,boxes);
+  const mark=chairSeatMark(layout.chair);
+  const chair=chairRoute(home,[mark.x,mark.z],Math.PI/2,boxes);
+  assert.equal(pack.RockingChair.scale.x,CHAIR_SCALE);
   assert.ok(chair);safePath(home,chair.path,boxes);safePath(chair.entry,planRoute(chair.entry,home,boxes),boxes);
   const bench=seatRoute(home,[layout.bench.x,layout.bench.z],"bench",-Math.PI/2,boxes);
   assert.ok(bench);safePath(home,bench.path,boxes);

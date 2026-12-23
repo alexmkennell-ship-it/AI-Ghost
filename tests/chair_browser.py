@@ -40,7 +40,7 @@ try:
   assert all(s['clip']=='Walking' and s['gait']<0 for s in by('back-to-seat'))
   assert abs(by('back-to-seat')[0]['x']-nav['entry'][0])<.12
   assert abs(by('back-to-seat')[-1]['x']-nav['near'][0])<.12
-  assert all(s['clip']=='Sitting' for s in by('sit-down'))
+  assert all(s['clip']=='Chair Sit Down' for s in by('sit-down'))
   assert abs(by('sit-down')[0]['x']-nav['near'][0])<.12
   assert abs(by('inspect')[0]['x']-nav['end'][0])<.01
   assert any(s['cup'] for s in by('inspect')) and any(s['spill'] for s in by('inspect'))

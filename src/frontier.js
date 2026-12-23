@@ -1,6 +1,6 @@
 // Licensed, optimized frontier district. Existing foreground layout stays intact.
 import * as THREE from "three";
-import {padBox} from "./navigation.js?v=1.4.6";
+import {padBox} from "./navigation.js?v=1.4.7";
 export const FRONTIER_PLACEMENTS=Object.freeze([
  // A staggered town behind Bob's camp. Fronts face the viewer; the side
  // streets and gaps remain open, and no building blocks the camp's routes.

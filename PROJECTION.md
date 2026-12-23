@@ -107,3 +107,44 @@ Bob's original thumb, index and combined middle/ring/little finger chains are pr
 The covered wagon now sits to the right of the cabin, and the town, parked stagecoach, boardwalk, campsite furniture and nearby cacti/gear have been spaced using the shipped models' bounds. Navigation uses a wider 22 cm buffer around solid objects and checks each walking segment again before movement; blocked routes are replanned or stopped. Only the designated seat is excluded during sit/stand transitions. Naps use a clear lying-body envelope instead of dropping beside the chair. New Studio layouts warn about overlapping solid footprints; existing customized maps remain supported. Wildlife and tumbleweed choose a clear lane when beginning a pass.
 
 The fitted characters receive a small seated arm-to-thigh clearance correction outside Studio. Authored occupied hands are not moved away from the coffee mug or fire reach. These safeguards use model bounds and bone-based approximations, not a rigid-body or cloth physics simulation; individual mesh intersections and moving-animal encounters may still need adjustment. Voice recordings, paid routes and the Pi backend are unchanged.
+
+## v1.4.7 — motion and campsite life
+
+The rocker is scaled to 94% and its two front uprights are gently reshaped
+for leg clearance. The default coffee mark is 18 cm forward of the chair
+root, and a 55 cm front approach is reserved for the custom 2.1-second
+sit/stand clips. The runtime generates those clips on the normalized rig
+using two-bone leg/arm solves, fixed ankle targets, and an eased lowering
+trajectory. The original coat tails fold forward over the lap using an
+animated morph target without dropping garment triangles. Existing Studio
+layouts/pose edits remain stored; a blocked chair approach is skipped.
+A protected path and default outfit geometry reduce intersections, not full
+mesh physics. Minor trousers-to-seat contact and some transitional leather
+contact remained in offline BVH checks; custom clothes and authored reaches
+still require visual review.
+
+Naps now use a 3.8-second kneeling/lowering/side-roll bridge and a
+3.6-second reverse rise, not an immediate transition to the lying source
+pose. The nap preview includes both bridges. The nap keep-out envelope
+includes the extended legs of the intermediate ground-seated pose.
+The existing Mixamo clips remain anchors; the new bridges and 14-second
+camp idle are generated locally on the real skeleton. Bob scans his
+surroundings, shifts his upper body and fidgets near his belt; the projection
+director schedules activities more often. Walking eases near waypoints.
+
+The horse remains in its registered background location but is no longer
+frozen: independently animated neck, head, ears and tail create an
+at-rest motion loop without stationary gait or hoof sliding. The chicken
+becomes a permanent roaming/pecking projection resident when a clear lane
+is available rather than disappearing once the wildlife reaction ends.
+It pauses or turns when a prop or Bob blocks its next steps. The chicken is
+hidden when leaving projection, and a wildlife reaction can still feature
+the rabbit. No new network or paid speech paths were introduced.
+
+Run `npm test` for the exact shipped rig's planted-foot trajectories,
+nap bridges, original coat fold restoration, idle movement and animal
+articulation. `tests/motion_browser.py` verifies the new runtime phases
+and local-only traffic with Chromium; `tests/chair_browser.py` verifies
+the complete coffee route. This release was checked using offline Blender
+renders and triangle intersections; a live WebGL browser check remains
+pending on a browser-capable environment.
